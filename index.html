@@ -972,6 +972,21 @@ const firebaseConfig = {
 
       const isGuruLine = (u) => {
         const lower = u.toLowerCase();
+        // Sertakan Tenaga Kependidikan (Tendik) agar digabung ke 1 lembar Kuitansi Guru & Tendik
+        const tendikKeywords = [
+          'tendik',
+          'tenaga kependidikan',
+          'tenaga pendidik',
+          'jasa tenaga teknis',
+          'tenaga teknis',
+          'pendukung/pendamping',
+          'tenaga administrasi',
+          'operator sekolah',
+          'penjaga sekolah',
+          'tukang kebun',
+          'pustakawan'
+        ];
+        if (tendikKeywords.some(k => lower.includes(k))) return true;
         // Baris barang/aset umumnya mengandung '/' atau '-' (contoh: "Lemari Besi/Metal-Penyimpanan Arsip")
         if (lower.includes('/') || lower.includes('-')) return false;
         const nonGuruKeywords = [
