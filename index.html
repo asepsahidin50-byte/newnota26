@@ -101,10 +101,38 @@
         background: transparent !important;
       }
     }
+    /* Animasi Ceklis Selesai */
+    @keyframes popIn {
+      0% { transform: scale(0.7); opacity: 0; }
+      70% { transform: scale(1.05); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    @keyframes drawCheck {
+      0% { stroke-dashoffset: 48; }
+      100% { stroke-dashoffset: 0; }
+    }
+    .animate-pop { animation: popIn 0.35s ease-out forwards; }
+    .check-path {
+      stroke-dasharray: 48;
+      stroke-dashoffset: 48;
+      animation: drawCheck 0.45s 0.15s ease-out forwards;
+    }
   </style>
 </head>
 <body>
+  <!-- Splash Screen Loading 0-100% -->
+  <div id="splash-screen" class="fixed inset-0 z-[10000] bg-gradient-to-br from-teal-900 via-teal-800 to-slate-900 text-white flex flex-col items-center justify-center p-6 no-print transition-opacity duration-500">
+    <div class="w-16 h-16 rounded-2xl bg-white/10 backdrop-blur border border-white/20 flex items-center justify-center font-black text-3xl mb-4 shadow-2xl">B</div>
+    <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight mb-1">SI-BOSP Kuitansi & Nota</h1>
+    <p class="text-xs text-teal-200 mb-6">Mempersiapkan ruang kerja sekolah...</p>
+    <div class="w-64 h-2.5 bg-white/20 rounded-full overflow-hidden mb-2">
+      <div id="splash-bar" class="h-full bg-teal-300 rounded-full transition-all duration-150" style="width:0%"></div>
+    </div>
+    <p id="splash-pct" class="text-sm font-bold text-teal-200">0%</p>
+  </div>
+
   <div id="app"></div>
+  <div id="modal-root" class="no-print"></div>
   <div id="toast-container" class="fixed top-4 right-4 z-[9999] flex flex-col gap-2 no-print"></div>
 
   <script type="module">
@@ -120,7 +148,6 @@ const firebaseConfig = {
   messagingSenderId: "310412718152",
   appId: "1:310412718152:web:4b7d8219c866c3d815687d"
 };
-
     // Konfigurasi Worker PDF.js
     if (window.pdfjsLib) {
       window.pdfjsLib.GlobalWorkerOptions.workerSrc =
@@ -154,6 +181,19 @@ const firebaseConfig = {
       db = fbFs.getFirestore(app);
     }
 
+    // Muat pengaturan global aplikasi (judul, footer, logo)
+    async function loadAppConfig() {
+      if (IS_PREVIEW) return;
+      try {
+        const snap = await fbFs.getDoc(fbFs.doc(db, 'pengaturan_global', 'app'));
+        if (snap.exists()) {
+          state.appConfig = { ...state.appConfig, ...snap.data() };
+        }
+      } catch (err) {
+        console.warn('Gagal memuat pengaturan_global:', err);
+      }
+    }
+
     // STATE APLIKASI
     const BULAN_LIST = [
       'JANUARI', 'FEBRUARI', 'MARET', 'APRIL', 'MEI', 'JUNI',
@@ -171,7 +211,8 @@ const firebaseConfig = {
       activeMenu: 'dashboard',
       appConfig: {
         title: 'SI-BOSP Kuitansi & Nota',
-        footer: 'Aplikasi SPJ BOSP Multi-Sekolah'
+        footer: 'Aplikasi SPJ BOSP Multi-Sekolah',
+        logoUrl: ''
       },
       schools: [],
       kuitansiGuru: [],
@@ -319,13 +360,61 @@ const firebaseConfig = {
       setTimeout(() => el.remove(), 3500);
     }
 
-    // OPERASI DATABASE (PREVIEW vs FIRESTORE)
-    async function loadAppConfig() {
-      if (IS_PREVIEW) return;
-      try {
-        const snap = await fbFs.getDoc(fbFs.doc(db, 'pengaturan_global', 'app'));
-        if (snap.exists()) state.appConfig = { ...state.appConfig, ...snap.data() };
-      } catch (_) {}
+    // Popup Animasi Ceklis Selesai
+    function showSuccessPopup(title = 'Berhasil!', subtitle = 'Data telah disimpan.') {
+      const root = document.getElementById('modal-root');
+      root.innerHTML = `
+        <div class="fixed inset-0 z-[9998] bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+          <div class="bg-white rounded-3xl p-6 max-w-xs w-full text-center shadow-2xl animate-pop">
+            <div class="w-16 h-16 rounded-full bg-teal-100 mx-auto mb-3 flex items-center justify-center">
+              <svg class="w-9 h-9 text-teal-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                <path class="check-path" d="M5 13l4 4L19 7" />
+              </svg>
+            </div>
+            <h3 class="text-lg font-extrabold text-slate-900">${escapeHtml(title)}</h3>
+            <p class="text-xs text-slate-500 mt-1 mb-4">${escapeHtml(subtitle)}</p>
+            <button id="btn-close-success" class="w-full py-2.5 rounded-xl bg-teal-700 text-white text-sm font-bold hover:bg-teal-800">OK, Mengerti</button>
+          </div>
+        </div>
+      `;
+      const close = () => { root.innerHTML = ''; };
+      document.getElementById('btn-close-success').onclick = close;
+      setTimeout(() => { if (document.getElementById('btn-close-success')) close(); }, 2200);
+    }
+
+    // Popup Konfirmasi Keluar (Tanpa confirm())
+    function showLogoutConfirm() {
+      const root = document.getElementById('modal-root');
+      root.innerHTML = `
+        <div class="fixed inset-0 z-[9998] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div class="bg-white rounded-3xl p-6 max-w-sm w-full text-center shadow-2xl animate-pop">
+            <div class="w-14 h-14 rounded-full bg-rose-100 text-rose-600 mx-auto mb-3 flex items-center justify-center">
+              <i data-lucide="log-out" class="w-7 h-7"></i>
+            </div>
+            <h3 class="text-lg font-extrabold text-slate-900">Keluar dari Aplikasi?</h3>
+            <p class="text-xs text-slate-500 mt-1 mb-5">Pastikan seluruh data atau perubahan yang Anda buat sudah disimpan.</p>
+            <div class="grid grid-cols-2 gap-2.5">
+              <button id="btn-cancel-logout" class="py-2.5 rounded-xl border border-slate-200 text-slate-700 text-sm font-bold hover:bg-slate-50">Batal</button>
+              <button id="btn-confirm-logout" class="py-2.5 rounded-xl bg-rose-600 text-white text-sm font-bold hover:bg-rose-700">Ya, Keluar</button>
+            </div>
+          </div>
+        </div>
+      `;
+      if (window.lucide) window.lucide.createIcons();
+      document.getElementById('btn-cancel-logout').onclick = () => { root.innerHTML = ''; };
+      document.getElementById('btn-confirm-logout').onclick = () => {
+        root.innerHTML = '';
+        logout();
+      };
+    }
+
+    function fileToDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error('Gagal membaca gambar'));
+        reader.readAsDataURL(file);
+      });
     }
 
     async function loadSchools() {
@@ -611,13 +700,24 @@ const firebaseConfig = {
 
       const isGuruLine = (u) => {
         const lower = u.toLowerCase();
+        // Baris barang/aset umumnya mengandung '/' atau '-' (contoh: "Lemari Besi/Metal-Penyimpanan Arsip")
+        if (lower.includes('/') || lower.includes('-')) return false;
         const nonGuruKeywords = [
-          'barang', 'cetakan', 'foto copy', 'fotocopy', 'banner', 'id card', 'map',
-          'alat tulis', 'spidol', 'kertas', 'hvs', 'tinta', 'toner', 'printer',
-          'makanan', 'minuman', 'kudapan', 'snack', 'jamuan', 'makan', 'rapat',
-          'listrik', 'internet', 'kawat', 'faksimili', 'tagihan', 'pembayaran internet',
-          'jasa tenaga', 'pendamping', 'narasumber', 'moderator', 'pembawa acara', 'panitia',
-          'obat', 'vitamin', 'buku', 'perpustakaan', 'belanja'
+          'barang', 'cetakan', 'cetak', 'foto copy', 'fotocopy', 'banner', 'id card', 'map',
+          'alat', 'tulis', 'spidol', 'kertas', 'hvs', 'tinta', 'toner', 'printer', 'print',
+          'makanan', 'minuman', 'kudapan', 'snack', 'jamuan', 'makan', 'rapat', 'konsumsi', 'catering',
+          'listrik', 'internet', 'kawat', 'faksimili', 'tagihan', 'pembayaran internet', 'pulsa', 'kuota',
+          'jasa', 'tenaga', 'pendamping', 'narasumber', 'moderator', 'pembawa acara', 'panitia',
+          'obat', 'vitamin', 'p3k', 'masker', 'sanitizer', 'buku', 'perpustakaan', 'modul', 'lkpd', 'belanja',
+          'lemari', 'besi', 'metal', 'penyimpanan', 'arsip', 'meja', 'kursi', 'rak', 'papan', 'cabinet',
+          'komputer', 'laptop', 'proyektor', 'kipas', 'speaker', 'sound', 'peralatan', 'perlengkapan',
+          'sarana', 'prasarana', 'furniture', 'mebel', 'plastik', 'kayu', 'kaca', 'elektronik', 'mesin',
+          'mainan', 'ape', 'karpet', 'tikar', 'gorden', 'cat', 'semen', 'paku', 'kabel', 'lampu',
+          'sapu', 'pel', 'ember', 'sampah', 'tisu', 'sabun', 'pembersih', 'baterai', 'jam dinding',
+          'bendera', 'piala', 'seragam', 'baju', 'sepatu', 'tas', 'pemeliharaan', 'rehab', 'perbaikan',
+          'sewa', 'transport', 'perjalanan', 'dinas', 'aqua', 'galon', 'air', 'gas', 'langganan',
+          'jilid', 'laminating', 'stempel', 'materai', 'penggaris', 'pulpen', 'pensil', 'penghapus',
+          'lem', 'gunting', 'isolasi', 'lakban', 'stapler', 'ordner', 'binder', 'amplop', 'dispenser', 'kulkas'
         ];
         return !nonGuruKeywords.some(k => lower.includes(k));
       };
@@ -802,9 +902,10 @@ const firebaseConfig = {
             <div class="grid grid-cols-12 gap-3 items-start mb-3">
               <div class="col-span-7">
                 <div class="flex items-center gap-2 mb-1">
-                  <div contenteditable="true" class="w-10 h-10 rounded-lg bg-red-600 text-white font-black text-base flex items-center justify-center border-2 border-blue-900">
-                    ${escapeHtml((docObj.data.namaToko || 'TK').slice(0, 2).toUpperCase())}
-                  </div>
+                  ${docObj.data.logoToko
+                    ? `<img src="${escapeHtml(docObj.data.logoToko)}" alt="Logo Toko" class="w-11 h-11 rounded-lg object-contain bg-white border-2 border-blue-900 p-0.5 shrink-0" />`
+                    : `<div contenteditable="true" class="w-10 h-10 rounded-lg bg-red-600 text-white font-black text-base flex items-center justify-center border-2 border-blue-900 shrink-0">${escapeHtml((docObj.data.namaToko || 'TK').slice(0, 2).toUpperCase())}</div>`
+                  }
                   <div>
                     <h3 contenteditable="true" class="text-base sm:text-lg font-black uppercase leading-tight text-blue-900">${escapeHtml(docObj.data.namaToko)}</h3>
                     <p contenteditable="true" class="text-[10px] font-bold text-red-600 uppercase">${escapeHtml(docObj.data.sloganToko || 'MENYEDIAKAN: ATK, PERCETAKAN & KEBUTUHAN SEKOLAH')}</p>
@@ -902,11 +1003,14 @@ const firebaseConfig = {
 
     function renderAuth() {
       const tab = state.authTab;
+      const logoHtml = state.appConfig.logoUrl
+        ? `<img src="${escapeHtml(state.appConfig.logoUrl)}" alt="Logo" class="w-14 h-14 rounded-2xl object-contain bg-white p-1 mx-auto mb-3 shadow-lg border border-slate-100" onerror="this.outerHTML='<div class=&quot;w-14 h-14 rounded-2xl bg-teal-700 text-white flex items-center justify-center mx-auto mb-3 shadow-lg font-extrabold text-xl&quot;>B</div>'" />`
+        : `<div class="w-14 h-14 rounded-2xl bg-teal-700 text-white flex items-center justify-center mx-auto mb-3 shadow-lg font-extrabold text-xl">B</div>`;
       return `
         <div class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-teal-50 via-slate-50 to-slate-100">
           <div class="glass rounded-3xl p-6 sm:p-8 w-full max-w-md shadow-xl">
             <div class="text-center mb-5">
-              <div class="w-14 h-14 rounded-2xl bg-teal-700 text-white flex items-center justify-center mx-auto mb-3 shadow-lg font-extrabold text-xl">B</div>
+              ${logoHtml}
               <h1 class="text-xl font-extrabold text-slate-900">${escapeHtml(state.appConfig.title)}</h1>
               <p class="text-xs text-slate-500 mt-1">${escapeHtml(state.appConfig.footer)}</p>
               ${IS_PREVIEW ? `
@@ -1013,6 +1117,22 @@ const firebaseConfig = {
           <form id="form-app-config" class="space-y-3 text-sm">
             <div><label class="font-semibold block mb-1">Judul Aplikasi</label><input name="title" value="${escapeHtml(state.appConfig.title)}" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white" /></div>
             <div><label class="font-semibold block mb-1">Footer / Kredit</label><input name="footer" value="${escapeHtml(state.appConfig.footer)}" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white" /></div>
+            <div>
+              <label class="font-semibold block mb-1">Logo Aplikasi (Upload Live dari Desktop)</label>
+              <div class="flex items-center gap-3 mb-2">
+                <div id="live-admin-logo-preview" class="w-12 h-12 rounded-xl border border-slate-200 bg-white flex items-center justify-center overflow-hidden shrink-0">
+                  ${state.appConfig.logoUrl
+                    ? `<img src="${escapeHtml(state.appConfig.logoUrl)}" class="w-full h-full object-contain" />`
+                    : `<span class="font-extrabold text-teal-700 text-lg">B</span>`}
+                </div>
+                <label class="px-3.5 py-2 rounded-xl bg-slate-800 text-white text-xs font-bold cursor-pointer hover:bg-slate-900">
+                  Pilih Logo dari Desktop
+                  <input id="input-admin-logo-file" type="file" accept="image/*" class="hidden" />
+                </label>
+              </div>
+              <input name="logoUrl" id="input-admin-logo-url" value="${escapeHtml(state.appConfig.logoUrl || '')}" placeholder="Atau tempel URL logo: https://contoh.com/logo.png" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs" />
+              <p class="text-[11px] text-slate-500 mt-1">Kosongkan untuk memakai ikon huruf "B" bawaan.</p>
+            </div>
             <button type="submit" class="px-5 py-2.5 rounded-xl bg-teal-700 text-white font-bold">Simpan Pengaturan</button>
           </form>
         </div>
@@ -1244,6 +1364,10 @@ const firebaseConfig = {
                 <input name="slogan" placeholder="Bidang / Slogan (mis: Menjual ATK & Percetakan)" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white" />
                 <input name="alamat" required placeholder="Alamat Toko" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white" />
                 <input name="pemilik" placeholder="Nama Pemilik / Kasir (untuk tanda tangan)" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white" />
+                <div>
+                  <label class="text-xs font-semibold text-slate-600 block mb-1">Logo Toko (Opsional — dari Desktop/HP)</label>
+                  <input id="input-toko-logo-file" type="file" accept="image/*" class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-teal-50 file:text-teal-700 file:font-semibold hover:file:bg-teal-100" />
+                </div>
                 <button type="submit" class="w-full py-2.5 rounded-xl bg-teal-700 text-white font-bold shadow-md">+ Simpan Toko</button>
               </form>
             </div>
@@ -1252,6 +1376,7 @@ const firebaseConfig = {
               <table class="w-full text-sm">
                 <thead class="border-b border-slate-200 text-xs text-slate-500 uppercase">
                   <tr>
+                    <th class="p-2.5 text-left">Logo</th>
                     <th class="p-2.5 text-left">Nama Toko</th>
                     <th class="p-2.5 text-left">Alamat</th>
                     <th class="p-2.5 text-left">Pemilik</th>
@@ -1259,9 +1384,14 @@ const firebaseConfig = {
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
-                  ${state.tokoList.length === 0 ? `<tr><td colspan="4" class="p-5 text-center text-slate-400 text-xs">Belum ada data toko tersimpan.</td></tr>` :
+                  ${state.tokoList.length === 0 ? `<tr><td colspan="5" class="p-5 text-center text-slate-400 text-xs">Belum ada data toko tersimpan.</td></tr>` :
                     state.tokoList.map(t => `
                       <tr>
+                        <td class="p-2.5">
+                          ${t.logoToko
+                            ? `<img src="${escapeHtml(t.logoToko)}" class="w-9 h-9 rounded-lg object-contain border border-slate-200 bg-white" />`
+                            : `<div class="w-9 h-9 rounded-lg bg-red-600 text-white text-xs font-bold flex items-center justify-center">${escapeHtml((t.namaToko || 'TK').slice(0, 2).toUpperCase())}</div>`}
+                        </td>
                         <td class="p-2.5 font-semibold">${escapeHtml(t.namaToko)}</td>
                         <td class="p-2.5 text-xs text-slate-600">${escapeHtml(t.alamat)}</td>
                         <td class="p-2.5 text-xs text-slate-600">${escapeHtml(t.pemilik || '-')}</td>
@@ -1310,11 +1440,14 @@ const firebaseConfig = {
 
       const navItems = getNavItems();
       const roleLabel = state.session.role === 'admin' ? 'Super Admin' : 'Operator Sekolah';
+      const sidebarLogoHtml = state.appConfig.logoUrl
+        ? `<img src="${escapeHtml(state.appConfig.logoUrl)}" alt="Logo" class="w-9 h-9 rounded-xl object-contain bg-white border border-slate-200 shrink-0" onerror="this.outerHTML='<div class=&quot;w-9 h-9 rounded-xl bg-teal-700 text-white flex items-center justify-center font-extrabold shrink-0&quot;>B</div>'" />`
+        : `<div class="w-9 h-9 rounded-xl bg-teal-700 text-white flex items-center justify-center font-extrabold shrink-0">B</div>`;
       root.innerHTML = `
         <aside class="desktop-sidebar fixed top-0 left-0 bottom-0 w-[260px] glass border-r border-slate-200/80 flex-col justify-between p-4 z-40 no-print">
           <div>
             <div class="flex items-center gap-2.5 px-2 mb-5">
-              <div class="w-9 h-9 rounded-xl bg-teal-700 text-white flex items-center justify-center font-extrabold">B</div>
+              ${sidebarLogoHtml}
               <div class="min-w-0">
                 <p class="font-extrabold text-sm text-slate-900 truncate">${escapeHtml(state.appConfig.title)}</p>
                 <p class="text-[11px] text-slate-500">${roleLabel}</p>
@@ -1386,9 +1519,9 @@ const firebaseConfig = {
         };
       });
       const btnLogout = document.getElementById('btn-logout');
-      if (btnLogout) btnLogout.onclick = logout;
+      if (btnLogout) btnLogout.onclick = showLogoutConfirm;
       const btnLogoutMob = document.getElementById('btn-logout-mob');
-      if (btnLogoutMob) btnLogoutMob.onclick = logout;
+      if (btnLogoutMob) btnLogoutMob.onclick = showLogoutConfirm;
 
       // Admin Actions
       document.querySelectorAll('[data-acc]').forEach(btn => {
@@ -1397,13 +1530,28 @@ const firebaseConfig = {
       document.querySelectorAll('[data-reject]').forEach(btn => {
         btn.onclick = () => updateSchoolStatus(btn.dataset.reject, 'rejected');
       });
+      const inputAdminLogoFile = document.getElementById('input-admin-logo-file');
+      if (inputAdminLogoFile) inputAdminLogoFile.onchange = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          const dataUrl = await fileToDataUrl(file);
+          state.appConfig.logoUrl = dataUrl;
+          const urlInput = document.getElementById('input-admin-logo-url');
+          if (urlInput) urlInput.value = dataUrl;
+          render();
+          toast('Logo berubah secara live! Klik Simpan Pengaturan.', 'info');
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      };
       const formCfg = document.getElementById('form-app-config');
       if (formCfg) formCfg.onsubmit = async (e) => {
         e.preventDefault();
         const data = Object.fromEntries(new FormData(e.target).entries());
         state.appConfig = { ...state.appConfig, ...data };
         if (!IS_PREVIEW) await fbFs.setDoc(fbFs.doc(db, 'pengaturan_global', 'app'), state.appConfig, { merge: true });
-        toast('Pengaturan disimpan', 'success');
+        showSuccessPopup('Tersimpan!', 'Pengaturan & logo aplikasi berhasil diperbarui.');
         render();
       };
 
@@ -1419,7 +1567,7 @@ const firebaseConfig = {
         toast('Membaca file BKU PDF...', 'info');
         try {
           const count = await parseBkuPdf(file);
-          toast(`Berhasil membuat ${count} dokumen otomatis!`, 'success');
+          showSuccessPopup('Upload Selesai!', `Berhasil membuat ${count} dokumen otomatis dari BKU.`);
           state.activeMenu = 'riwayat';
           render();
         } catch (err) {
@@ -1462,6 +1610,7 @@ const firebaseConfig = {
           state.previewDoc.data.sloganToko = t.slogan || 'MENYEDIAKAN: ATK, PERCETAKAN & KEBUTUHAN SEKOLAH';
           state.previewDoc.data.alamatToko = t.alamat || '';
           state.previewDoc.data.pemilikToko = t.pemilik || '';
+          state.previewDoc.data.logoToko = t.logoToko || '';
           toast(`Toko diubah ke ${t.namaToko}`, 'success');
           render();
         }
@@ -1507,12 +1656,19 @@ const firebaseConfig = {
       if (formToko) formToko.onsubmit = async (e) => {
         e.preventDefault();
         const fd = new FormData(e.target);
+        const logoFile = document.getElementById('input-toko-logo-file')?.files?.[0];
+        let logoToko = '';
+        if (logoFile) {
+          try { logoToko = await fileToDataUrl(logoFile); } catch (_) {}
+        }
         await saveToko({
           namaToko: fd.get('namaToko').trim(),
           slogan: fd.get('slogan').trim(),
           alamat: fd.get('alamat').trim(),
-          pemilik: fd.get('pemilik').trim()
+          pemilik: fd.get('pemilik').trim(),
+          logoToko
         });
+        showSuccessPopup('Toko Tersimpan!', 'Data & logo toko siap digunakan di nota.');
         render();
       };
       document.querySelectorAll('[data-del-toko]').forEach(btn => {
@@ -1531,16 +1687,39 @@ const firebaseConfig = {
         } else {
           await fbFs.updateDoc(fbFs.doc(db, 'sekolah', state.session.schoolId), data);
         }
-        toast('Profil sekolah diperbarui', 'success');
+        showSuccessPopup('Profil Disimpan!', 'Data sekolah berhasil diperbarui.');
         render();
       };
     }
 
-    // STARTUP
+    // STARTUP dengan Animasi Loading 0-100%
     (async () => {
+      const bar = document.getElementById('splash-bar');
+      const pct = document.getElementById('splash-pct');
+      const splash = document.getElementById('splash-screen');
+      let progress = 0;
+      const setProgress = (val) => {
+        progress = val;
+        if (bar) bar.style.width = val + '%';
+        if (pct) pct.textContent = val + '%';
+      };
+      const timer = setInterval(() => {
+        if (progress < 85) setProgress(progress + 5);
+      }, 60);
+
       await initFirebase();
+      setProgress(90);
       await loadAppConfig();
       render();
+
+      clearInterval(timer);
+      setProgress(100);
+      setTimeout(() => {
+        if (splash) {
+          splash.style.opacity = '0';
+          setTimeout(() => splash.remove(), 450);
+        }
+      }, 250);
     })();
   </script>
 </body>
