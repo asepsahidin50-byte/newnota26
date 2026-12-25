@@ -1303,6 +1303,7 @@
         return [
           { id: 'dashboard', label: 'Dashboard', icon: 'layout-dashboard' },
           { id: 'acc', label: 'Persetujuan Sekolah', icon: 'check-circle' },
+          { id: 'toko-admin', label: 'Distribusi Toko', icon: 'store' },
           { id: 'pengaturan', label: 'Pengaturan', icon: 'settings' }
         ];
       }
@@ -1437,6 +1438,58 @@
                 `).join('')}
               </tbody>
             </table>
+          </div>
+        `;
+      }
+
+      if (state.activeMenu === 'toko-admin') {
+        return `
+          <h2 class="text-2xl font-extrabold text-slate-900 mb-1">Distribusi Toko ke Sekolah</h2>
+          <p class="text-sm text-slate-500 mb-5">Tambahkan data toko lalu ceklis akun sekolah tujuan. Data toko akan otomatis muncul di menu <strong>Data Toko</strong> setiap sekolah yang dipilih.</p>
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <div class="lg:col-span-6 glass rounded-2xl p-5">
+              <h3 class="font-bold text-slate-800 text-sm mb-3">Form Tambah & Teruskan Toko</h3>
+              <form id="form-admin-toko" class="space-y-3 text-sm">
+                <input name="namaToko" required placeholder="Nama Toko (mis: TB. Maharani Jaya)" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white" />
+                <input name="slogan" placeholder="Bidang / Slogan (mis: Menjual ATK & Percetakan)" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white" />
+                <input name="alamat" required placeholder="Alamat Toko" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white" />
+                <input name="pemilik" placeholder="Nama Pemilik / Kasir (untuk tanda tangan)" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white" />
+                <div>
+                  <label class="text-xs font-semibold text-slate-600 block mb-1">Logo Toko (Opsional — dari Desktop/HP)</label>
+                  <input id="input-admin-toko-logo-file" type="file" accept="image/*" class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-teal-50 file:text-teal-700 file:font-semibold hover:file:bg-teal-100" />
+                </div>
+                <div class="pt-2 border-t border-slate-200">
+                  <div class="flex items-center justify-between mb-2">
+                    <label class="text-xs font-bold text-slate-700">Pilih Akun Sekolah Tujuan:</label>
+                    <label class="text-xs font-semibold text-teal-700 flex items-center gap-1.5 cursor-pointer">
+                      <input type="checkbox" id="chk-admin-toko-all" class="rounded border-slate-300 text-teal-700" /> Pilih Semua
+                    </label>
+                  </div>
+                  <div class="max-h-56 overflow-y-auto space-y-1.5 p-2.5 rounded-xl border border-slate-200 bg-slate-50/70">
+                    ${state.schools.length === 0 ? `<p class="text-xs text-slate-400 text-center py-3">Belum ada sekolah terdaftar.</p>` :
+                      state.schools.map(s => `
+                        <label class="flex items-center gap-2.5 p-2 rounded-lg bg-white border border-slate-200 cursor-pointer hover:border-teal-400 text-xs">
+                          <input type="checkbox" name="targetSchools" value="${escapeHtml(s.id)}" class="chk-admin-toko-school rounded border-slate-300 text-teal-700" />
+                          <div class="min-w-0 flex-1">
+                            <p class="font-bold text-slate-800 truncate">${escapeHtml(s.namaSekolah)}</p>
+                            <p class="text-[11px] text-slate-500">NPSN: ${escapeHtml(s.npsn)} &bull; Status: ${escapeHtml(s.status)}</p>
+                          </div>
+                        </label>
+                      `).join('')}
+                  </div>
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-teal-700 text-white font-bold shadow-md hover:bg-teal-800">+ Simpan & Teruskan ke Sekolah Terpilih</button>
+              </form>
+            </div>
+            <div class="lg:col-span-6 glass rounded-2xl p-5 h-fit">
+              <h3 class="font-bold text-slate-800 text-sm mb-2">Cara Kerja Distribusi Toko</h3>
+              <ul class="text-xs text-slate-600 space-y-2 list-disc pl-4 leading-relaxed">
+                <li>Isi identitas toko (Nama, Slogan, Alamat, Pemilik, dan Logo jika ada).</li>
+                <li>Ceklis satu, beberapa, atau <strong>Pilih Semua</strong> akun sekolah tujuan.</li>
+                <li>Saat disimpan, toko akan <strong>otomatis masuk</strong> ke database masing-masing sekolah yang diceklis.</li>
+                <li>Operator sekolah dapat langsung memilih toko tersebut saat mencetak <strong>Nota & Kuitansi Toko</strong>.</li>
+              </ul>
+            </div>
           </div>
         `;
       }
@@ -2015,6 +2068,49 @@
       if (btnClearBatik) btnClearBatik.onclick = () => {
         state.appConfig.loginBatikCustomUrl = '';
         render();
+      };
+
+      // Distribusi Toko oleh Super Admin ke Banyak Sekolah
+      const chkAllTokoSchool = document.getElementById('chk-admin-toko-all');
+      if (chkAllTokoSchool) chkAllTokoSchool.onchange = () => {
+        document.querySelectorAll('.chk-admin-toko-school').forEach(chk => {
+          chk.checked = chkAllTokoSchool.checked;
+        });
+      };
+      const formAdminToko = document.getElementById('form-admin-toko');
+      if (formAdminToko) formAdminToko.onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const targetIds = Array.from(document.querySelectorAll('.chk-admin-toko-school:checked')).map(c => c.value);
+        if (targetIds.length === 0) return toast('Pilih minimal 1 akun sekolah tujuan!', 'error');
+        const logoFile = document.getElementById('input-admin-toko-logo-file')?.files?.[0];
+        let logoToko = '';
+        if (logoFile) {
+          try { logoToko = await fileToDataUrl(logoFile); } catch (_) {}
+        }
+        const payload = {
+          namaToko: fd.get('namaToko').trim(),
+          slogan: fd.get('slogan').trim(),
+          alamat: fd.get('alamat').trim(),
+          pemilik: fd.get('pemilik').trim(),
+          logoToko
+        };
+        try {
+          if (IS_PREVIEW) {
+            targetIds.forEach(schoolId => {
+              const store = getSchoolStore(schoolId);
+              store.tokoList.unshift({ id: 'tk-adm-' + Date.now() + '-' + Math.floor(Math.random() * 1000), ...payload });
+            });
+          } else {
+            await Promise.all(
+              targetIds.map(schoolId => fbFs.addDoc(fbFs.collection(db, 'sekolah', schoolId, 'toko'), payload))
+            );
+          }
+          showSuccessPopup('Toko Diteruskan!', `Berhasil menambahkan "${payload.namaToko}" ke ${targetIds.length} akun sekolah.`);
+          e.target.reset();
+        } catch (err) {
+          toast('Gagal meneruskan toko: ' + err.message, 'error');
+        }
       };
 
       // BKU Upload Controls
