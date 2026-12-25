@@ -302,7 +302,7 @@
     const IS_PREVIEW = false; // Ubah menjadi false SAAT DEPLOY / PUBLISH agar terhubung murni ke Firebase tanpa data dummy
 
     // PASTE FIREBASE CONFIG ANDA DI SINI
-const firebaseConfig = {
+ const firebaseConfig = {
   apiKey: "AIzaSyCrmd3HwFYzK7CE3aLQyZf--NV5pGsY3kA",
   authDomain: "penilaiankokurikuler26.firebaseapp.com",
   projectId: "penilaiankokurikuler26",
@@ -1429,6 +1429,7 @@ const firebaseConfig = {
                       </span>
                     </td>
                     <td class="p-2.5 text-right space-x-1 whitespace-nowrap">
+                      <button data-edit-school="${s.id}" class="px-2.5 py-1 rounded-lg bg-amber-500 text-white text-xs font-semibold">Edit</button>
                       ${s.status !== 'approved' ? `<button data-acc="${s.id}" class="px-2.5 py-1 rounded-lg bg-teal-700 text-white text-xs font-semibold">ACC</button>` : ''}
                       ${s.status !== 'rejected' ? `<button data-reject="${s.id}" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-xs font-semibold">Tolak</button>` : ''}
                     </td>
@@ -1782,7 +1783,10 @@ const firebaseConfig = {
         <h2 class="text-2xl font-extrabold text-slate-900 mb-4">Profil Sekolah</h2>
         <div class="glass rounded-2xl p-6 max-w-xl">
           <form id="form-profil" class="space-y-3 text-sm">
-            <div><label class="font-semibold block mb-1">Nama Sekolah</label><input name="namaSekolah" value="${escapeHtml(sch.namaSekolah)}" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white" /></div>
+            <div>
+              <label class="font-semibold block mb-1">Nama Sekolah <span class="text-[11px] font-bold text-rose-600">(Terkunci — hanya Admin yang bisa mengubah)</span></label>
+              <input name="namaSekolah" value="${escapeHtml(sch.namaSekolah)}" readonly disabled class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-100 text-slate-500 cursor-not-allowed font-semibold" />
+            </div>
             <div><label class="font-semibold block mb-1">NPSN</label><input name="npsn" value="${escapeHtml(sch.npsn)}" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white" /></div>
             <div><label class="font-semibold block mb-1">Alamat Lengkap</label><input name="alamat" value="${escapeHtml(sch.alamat)}" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white" /></div>
             <div class="grid grid-cols-2 gap-3">
@@ -1902,6 +1906,41 @@ const firebaseConfig = {
       if (btnLogoutMob) btnLogoutMob.onclick = showLogoutConfirm;
 
       // Persetujuan Sekolah (ACC / Tolak)
+      document.querySelectorAll('[data-edit-school]').forEach(btn => {
+        btn.onclick = () => {
+          const s = state.schools.find(x => x.id === btn.dataset.editSchool);
+          if (!s) return;
+          const root = document.getElementById('modal-root');
+          root.innerHTML = `
+            <div class="fixed inset-0 z-[9998] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+              <div class="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl animate-pop">
+                <h3 class="text-lg font-extrabold text-slate-900 mb-1">Edit Nama Sekolah</h3>
+                <p class="text-xs text-slate-500 mb-4">Perubahan nama sekolah hanya dapat dilakukan oleh Super Admin.</p>
+                <form id="form-admin-edit-school" class="space-y-3 text-sm">
+                  <input name="namaSekolah" required value="${escapeHtml(s.namaSekolah)}" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white font-semibold" />
+                  <div class="grid grid-cols-2 gap-2.5">
+                    <button type="button" id="btn-cancel-edit-school" class="py-2.5 rounded-xl border border-slate-200 text-slate-700 font-bold">Batal</button>
+                    <button type="submit" class="py-2.5 rounded-xl bg-teal-700 text-white font-bold">Simpan</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          `;
+          document.getElementById('btn-cancel-edit-school').onclick = () => { root.innerHTML = ''; };
+          document.getElementById('form-admin-edit-school').onsubmit = async (e) => {
+            e.preventDefault();
+            const newName = new FormData(e.target).get('namaSekolah').trim();
+            if (!newName) return;
+            s.namaSekolah = newName;
+            if (!IS_PREVIEW) {
+              await fbFs.updateDoc(fbFs.doc(db, 'sekolah', s.id), { namaSekolah: newName });
+            }
+            root.innerHTML = '';
+            showSuccessPopup('Berhasil!', 'Nama sekolah telah diperbarui oleh Admin.');
+            render();
+          };
+        };
+      });
       document.querySelectorAll('[data-acc]').forEach(btn => {
         btn.onclick = () => updateSchoolStatus(btn.dataset.acc, 'approved');
       });
@@ -2157,6 +2196,7 @@ const firebaseConfig = {
       if (formProfil) formProfil.onsubmit = async (e) => {
         e.preventDefault();
         const data = Object.fromEntries(new FormData(e.target).entries());
+        delete data.namaSekolah; // Nama sekolah dikunci, hanya bisa diubah oleh Admin
         state.session.school = { ...state.session.school, ...data };
         if (IS_PREVIEW) {
           const idx = state.schools.findIndex(s => s.id === state.session.schoolId);
@@ -2201,4 +2241,4 @@ const firebaseConfig = {
     })();
   </script>
 </body>
-</html>Fi
+</html>
