@@ -478,6 +478,16 @@ const firebaseConfig = {
     }
 
     // UTILITAS
+    const BULAN_LIST = [
+      'JANUARI', 'FEBRUARI', 'MARET', 'APRIL', 'MEI', 'JUNI',
+      'JULI', 'AGUSTUS', 'SEPTEMBER', 'OKTOBER', 'NOVEMBER', 'DESEMBER'
+    ];
+    const BULAN_MAP = {
+      '01': 'JANUARI', '02': 'FEBRUARI', '03': 'MARET', '04': 'APRIL',
+      '05': 'MEI', '06': 'JUNI', '07': 'JULI', '08': 'AGUSTUS',
+      '09': 'SEPTEMBER', '10': 'OKTOBER', '11': 'NOVEMBER', '12': 'DESEMBER'
+    };
+
     function escapeHtml(str) {
       return String(str ?? '').replace(/[&<>"']/g, m => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -2450,18 +2460,22 @@ const firebaseConfig = {
         }
       } catch (_) {
         clearSessionState();
-      }
-      applyTheme();
-      render();
-
-      clearInterval(timer);
-      setProgress(100);
-      setTimeout(() => {
-        if (splash) {
-          splash.style.opacity = '0';
-          setTimeout(() => splash.remove(), 450);
+      } finally {
+        applyTheme();
+        try {
+          render();
+        } catch (err) {
+          console.error('Render error:', err);
         }
-      }, 250);
+        clearInterval(timer);
+        setProgress(100);
+        setTimeout(() => {
+          if (splash) {
+            splash.style.opacity = '0';
+            setTimeout(() => splash.remove(), 450);
+          }
+        }, 250);
+      }
     })();
   </script>
 </body>
