@@ -382,7 +382,8 @@ const firebaseConfig = {
         creatorCredit: 'CREATIVE BY ASEP SAHIDIN',
         logoUrl: '',
         loginBatikPreset: 'batik-parang', // 'batik-parang' | 'batik-megamendung' | 'batik-kawung' | 'none'
-        loginBatikCustomUrl: ''
+        loginBatikCustomUrl: '',
+        tahunList: ['2024', '2025', '2026', '2027']
       },
       schools: [],
       kuitansiGuru: [],
@@ -501,6 +502,14 @@ const firebaseConfig = {
       const [y, m, d] = parts;
       const bln = BULAN_MAP[m] || m;
       return `${parseInt(d, 10)} ${bln.charAt(0) + bln.slice(1).toLowerCase()} ${y}`;
+    }
+    function formatBulanTahun(ym) {
+      if (!ym) return '-';
+      const parts = String(ym).split('-');
+      if (parts.length !== 2) return ym;
+      const [y, m] = parts;
+      const bln = BULAN_MAP[m] || m;
+      return `${bln.charAt(0) + bln.slice(1).toLowerCase()} ${y}`;
     }
     function getTitimangsa(sch, isoDate) {
       const kecMatch = String(sch?.alamat || '').match(/Kec\.?\s*([A-Za-z\s]+)/i);
@@ -1471,6 +1480,11 @@ const firebaseConfig = {
               </div>
               <input name="loginBatikCustomUrl" id="input-admin-batik-url" value="${escapeHtml(state.appConfig.loginBatikCustomUrl || '')}" placeholder="Atau URL gambar batik kustom" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs" />
             </div>
+            <div class="pt-3 border-t border-slate-200">
+              <label class="font-semibold block mb-1">Daftar Tahun BKU (Bebas, pisahkan dengan koma)</label>
+              <input name="tahunListStr" value="${escapeHtml((state.appConfig.tahunList || ['2024', '2025', '2026', '2027']).join(', '))}" placeholder="Contoh: 2024, 2025, 2026, 2027, 2028, 2029" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs" />
+              <p class="text-[11px] text-slate-500 mt-1">Tahun yang ditambahkan akan otomatis muncul pada dropdown Upload BKU di semua akun sekolah.</p>
+            </div>
             <button type="submit" class="px-5 py-2.5 rounded-xl bg-teal-700 text-white font-bold">Simpan Pengaturan</button>
           </form>
         </div>
@@ -1595,7 +1609,7 @@ const firebaseConfig = {
                 ${BULAN_LIST.map(b => `<option value="${b}" ${state.bkuFilterBulan === b ? 'selected' : ''}>${b}</option>`).join('')}
               </select>
               <select id="bku-filter-tahun" class="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold">
-                ${['2024', '2025', '2026', '2027'].map(y => `<option value="${y}" ${state.bkuFilterTahun === y ? 'selected' : ''}>${y}</option>`).join('')}
+                ${(state.appConfig.tahunList && state.appConfig.tahunList.length ? state.appConfig.tahunList : ['2024', '2025', '2026', '2027']).map(y => `<option value="${y}" ${state.bkuFilterTahun === y ? 'selected' : ''}>${y}</option>`).join('')}
               </select>
               <label class="px-5 py-2.5 rounded-xl bg-teal-700 text-white text-sm font-bold cursor-pointer shadow-md hover:bg-teal-800">
                 Pilih File BKU PDF
@@ -1610,10 +1624,15 @@ const firebaseConfig = {
         const allMonths = Array.from(new Set([
           ...state.kuitansiGuru.map(d => String(d.tanggal || '').slice(0, 7)),
           ...state.notaToko.map(d => String(d.tanggal || '').slice(0, 7))
-        ].filter(Boolean))).sort().reverse();
+        ].filter(Boolean))).sort();
         const filterYm = state.riwayatFilterBulan;
         const filteredGuru = filterYm === 'ALL' ? state.kuitansiGuru : state.kuitansiGuru.filter(d => String(d.tanggal || '').startsWith(filterYm));
         const filteredNota = filterYm === 'ALL' ? state.notaToko : state.notaToko.filter(d => String(d.tanggal || '').startsWith(filterYm));
+        const formatYmLabel = (ym) => {
+          const [y, m] = String(ym).split('-');
+          const nama = BULAN_MAP[m];
+          return nama ? `${nama.charAt(0) + nama.slice(1).toLowerCase()} ${y}` : ym;
+        };
 
         return `
           <div class="mb-6 flex flex-wrap items-center justify-between gap-2">
@@ -1624,7 +1643,7 @@ const firebaseConfig = {
             <div class="flex flex-wrap items-center gap-2">
               <select id="riwayat-filter-bulan" class="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-semibold">
                 <option value="ALL" ${filterYm === 'ALL' ? 'selected' : ''}>Semua Bulan</option>
-                ${allMonths.map(ym => `<option value="${ym}" ${filterYm === ym ? 'selected' : ''}>${ym}</option>`).join('')}
+                ${allMonths.map(ym => `<option value="${ym}" ${filterYm === ym ? 'selected' : ''}>${escapeHtml(formatYmLabel(ym))}</option>`).join('')}
               </select>
               <button id="btn-print-bulan" class="px-3.5 py-2 rounded-xl bg-slate-800 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5">
                 <i data-lucide="printer" class="w-4 h-4"></i> Cetak ${filterYm === 'ALL' ? 'Terfilter' : 'Bulan Ini'}
@@ -1913,9 +1932,14 @@ const firebaseConfig = {
       if (formCfg) formCfg.onsubmit = async (e) => {
         e.preventDefault();
         const data = Object.fromEntries(new FormData(e.target).entries());
+        if (data.tahunListStr !== undefined) {
+          const parsedTahun = data.tahunListStr.split(',').map(s => s.trim()).filter(Boolean);
+          if (parsedTahun.length > 0) data.tahunList = Array.from(new Set(parsedTahun));
+          delete data.tahunListStr;
+        }
         state.appConfig = { ...state.appConfig, ...data };
         if (!IS_PREVIEW) await fbFs.setDoc(fbFs.doc(db, 'pengaturan_global', 'app'), state.appConfig, { merge: true });
-        showSuccessPopup('Tersimpan!', 'Pengaturan, logo & batik berhasil diperbarui.');
+        showSuccessPopup('Tersimpan!', 'Pengaturan, logo, batik & daftar tahun berhasil diperbarui.');
         render();
       };
       const inputAdminLogoFile = document.getElementById('input-admin-logo-file');
@@ -2177,4 +2201,4 @@ const firebaseConfig = {
     })();
   </script>
 </body>
-</html>
+</html>Fi
