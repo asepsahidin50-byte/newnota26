@@ -358,16 +358,6 @@
     }
 
     // STATE APLIKASI
-    const BULAN_LIST = [
-      'JANUARI', 'FEBRUARI', 'MARET', 'APRIL', 'MEI', 'JUNI',
-      'JULI', 'AGUSTUS', 'SEPTEMBER', 'OKTOBER', 'NOVEMBER', 'DESEMBER'
-    ];
-    const BULAN_MAP = {
-      '01': 'JANUARI', '02': 'FEBRUARI', '03': 'MARET', '04': 'APRIL',
-      '05': 'MEI', '06': 'JUNI', '07': 'JULI', '08': 'AGUSTUS',
-      '09': 'SEPTEMBER', '10': 'OKTOBER', '11': 'NOVEMBER', '12': 'DESEMBER'
-    };
-
     const state = {
       session: null, // { role: 'admin' | 'user', schoolId?, school? }
       authTab: 'login-user', // 'login-user' | 'login-admin' | 'register'
@@ -386,6 +376,7 @@
         tahunList: ['2024', '2025', '2026', '2027']
       },
       schools: [],
+      masterToko: [],
       kuitansiGuru: [],
       notaToko: [],
       tokoList: [],
@@ -676,6 +667,16 @@
       state.schools = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     }
 
+    async function loadMasterToko() {
+      if (IS_PREVIEW) return;
+      try {
+        const snap = await fbFs.getDocs(fbFs.collection(db, 'master_toko'));
+        state.masterToko = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      } catch (err) {
+        console.warn('Gagal memuat master_toko:', err);
+      }
+    }
+
     async function loadSchoolDocs(schoolId) {
       if (IS_PREVIEW) {
         const store = getSchoolStore(schoolId);
@@ -858,6 +859,7 @@
         loader.setLabel('Memuat data seluruh sekolah...');
         state.session = { role: 'admin', email: cred.user.email };
         await loadSchools();
+        await loadMasterToko();
         state.activeMenu = 'dashboard';
         await loader.finish();
         toast('Login Admin berhasil', 'success');
@@ -1482,13 +1484,31 @@
               </form>
             </div>
             <div class="lg:col-span-6 glass rounded-2xl p-5 h-fit">
-              <h3 class="font-bold text-slate-800 text-sm mb-2">Cara Kerja Distribusi Toko</h3>
-              <ul class="text-xs text-slate-600 space-y-2 list-disc pl-4 leading-relaxed">
-                <li>Isi identitas toko (Nama, Slogan, Alamat, Pemilik, dan Logo jika ada).</li>
-                <li>Ceklis satu, beberapa, atau <strong>Pilih Semua</strong> akun sekolah tujuan.</li>
-                <li>Saat disimpan, toko akan <strong>otomatis masuk</strong> ke database masing-masing sekolah yang diceklis.</li>
-                <li>Operator sekolah dapat langsung memilih toko tersebut saat mencetak <strong>Nota & Kuitansi Toko</strong>.</li>
-              </ul>
+              <h3 class="font-bold text-slate-800 text-sm mb-2">Daftar Master Toko Tersimpan (${state.masterToko.length})</h3>
+              <p class="text-[11px] text-slate-500 mb-3">Klik <strong>Distribusikan</strong> pada toko yang sudah tersimpan untuk langsung mengirim ke sekolah baru tanpa mengetik ulang.</p>
+              <div class="space-y-2 max-h-96 overflow-y-auto pr-1">
+                ${state.masterToko.length === 0 ? `
+                  <div class="p-6 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-xl">
+                    Belum ada toko tersimpan. Toko yang Anda tambahkan akan otomatis tersimpan di sini.
+                  </div>
+                ` : state.masterToko.map(t => `
+                  <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white border border-slate-200">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      ${t.logoToko
+                        ? `<img src="${escapeHtml(t.logoToko)}" class="w-9 h-9 rounded-lg object-contain border border-slate-200 bg-white shrink-0" />`
+                        : `<div class="w-9 h-9 rounded-lg bg-red-600 text-white text-xs font-bold flex items-center justify-center shrink-0">${escapeHtml((t.namaToko || 'TK').slice(0, 2).toUpperCase())}</div>`}
+                      <div class="min-w-0">
+                        <p class="font-bold text-xs text-slate-800 truncate">${escapeHtml(t.namaToko)}</p>
+                        <p class="text-[10px] text-slate-500 truncate">${escapeHtml(t.alamat || '-')} ${t.pemilik ? `&bull; ${escapeHtml(t.pemilik)}` : ''}</p>
+                      </div>
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                      <button type="button" data-redist-toko="${escapeHtml(t.id)}" class="px-2.5 py-1.5 rounded-lg bg-teal-700 text-white text-[11px] font-bold hover:bg-teal-800">Distribusikan</button>
+                      <button type="button" data-del-master-toko="${escapeHtml(t.id)}" class="px-2 py-1.5 rounded-lg bg-rose-600 text-white text-[11px] font-bold hover:bg-rose-700">Hapus</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
             </div>
           </div>
         `;
@@ -2039,79 +2059,105 @@
         const file = e.target.files?.[0];
         if (!file) return;
         try {
-          const dataUrl = await fileToDataUrl(file);
-          state.appConfig.logoUrl = dataUrl;
-          const urlInput = document.getElementById('input-admin-logo-url');
-          if (urlInput) urlInput.value = dataUrl;
-          const preview = document.getElementById('live-admin-logo-preview');
-          if (preview) preview.innerHTML = `<img src="${escapeHtml(dataUrl)}" class="w-full h-full object-contain" />`;
-          toast('Logo dipilih! Klik Simpan Pengaturan untuk menyimpan permanen.', 'success');
-        } catch (err) {
-          toast('Gagal memuat logo: ' + err.message, 'error');
-        }
-      };
-      const inputAdminBatikFile = document.getElementById('input-admin-batik-file');
-      if (inputAdminBatikFile) inputAdminBatikFile.onchange = async (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        try {
-          const dataUrl = await fileToDataUrl(file);
-          state.appConfig.loginBatikCustomUrl = dataUrl;
-          const urlInput = document.getElementById('input-admin-batik-url');
-          if (urlInput) urlInput.value = dataUrl;
-          toast('Gambar batik dipilih! Klik Simpan Pengaturan untuk menyimpan permanen.', 'success');
-        } catch (err) {
-          toast('Gagal memuat gambar batik: ' + err.message, 'error');
-        }
-      };
-      const btnClearBatik = document.getElementById('btn-clear-batik');
-      if (btnClearBatik) btnClearBatik.onclick = () => {
-        state.appConfig.loginBatikCustomUrl = '';
-        render();
-      };
-
-      // Distribusi Toko oleh Super Admin ke Banyak Sekolah
-      const chkAllTokoSchool = document.getElementById('chk-admin-toko-all');
-      if (chkAllTokoSchool) chkAllTokoSchool.onchange = () => {
-        document.querySelectorAll('.chk-admin-toko-school').forEach(chk => {
-          chk.checked = chkAllTokoSchool.checked;
-        });
-      };
-      const formAdminToko = document.getElementById('form-admin-toko');
-      if (formAdminToko) formAdminToko.onsubmit = async (e) => {
-        e.preventDefault();
-        const fd = new FormData(e.target);
-        const targetIds = Array.from(document.querySelectorAll('.chk-admin-toko-school:checked')).map(c => c.value);
-        if (targetIds.length === 0) return toast('Pilih minimal 1 akun sekolah tujuan!', 'error');
-        const logoFile = document.getElementById('input-admin-toko-logo-file')?.files?.[0];
-        let logoToko = '';
-        if (logoFile) {
-          try { logoToko = await fileToDataUrl(logoFile); } catch (_) {}
-        }
-        const payload = {
-          namaToko: fd.get('namaToko').trim(),
-          slogan: fd.get('slogan').trim(),
-          alamat: fd.get('alamat').trim(),
-          pemilik: fd.get('pemilik').trim(),
-          logoToko
-        };
-        try {
+          let masterId = 'mt-' + Date.now();
           if (IS_PREVIEW) {
+            state.masterToko.unshift({ id: masterId, ...payload });
             targetIds.forEach(schoolId => {
               const store = getSchoolStore(schoolId);
               store.tokoList.unshift({ id: 'tk-adm-' + Date.now() + '-' + Math.floor(Math.random() * 1000), ...payload });
             });
           } else {
+            const mRef = await fbFs.addDoc(fbFs.collection(db, 'master_toko'), payload);
+            masterId = mRef.id;
+            state.masterToko.unshift({ id: masterId, ...payload });
             await Promise.all(
               targetIds.map(schoolId => fbFs.addDoc(fbFs.collection(db, 'sekolah', schoolId, 'toko'), payload))
             );
           }
-          showSuccessPopup('Toko Diteruskan!', `Berhasil menambahkan "${payload.namaToko}" ke ${targetIds.length} akun sekolah.`);
+          showSuccessPopup('Toko Diteruskan!', `Berhasil menyimpan ke Master Toko & meneruskan "${payload.namaToko}" ke ${targetIds.length} akun sekolah.`);
           e.target.reset();
+          render();
         } catch (err) {
           toast('Gagal meneruskan toko: ' + err.message, 'error');
         }
       };
+
+      // Distribusikan ulang toko yang sudah tersimpan di Master Toko Admin
+      document.querySelectorAll('[data-redist-toko]').forEach(btn => {
+        btn.onclick = () => {
+          const t = state.masterToko.find(x => x.id === btn.dataset.redistToko);
+          if (!t) return;
+          const root = document.getElementById('modal-root');
+          root.innerHTML = `
+            <div class="fixed inset-0 z-[9998] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+              <div class="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl animate-pop">
+                <h3 class="text-base font-extrabold text-slate-900 mb-1">Distribusikan Toko</h3>
+                <p class="text-xs text-slate-500 mb-3">Pilih sekolah tujuan untuk <strong>${escapeHtml(t.namaToko)}</strong>:</p>
+                <label class="text-xs font-semibold text-teal-700 flex items-center gap-1.5 cursor-pointer mb-2">
+                  <input type="checkbox" id="chk-redist-all" class="rounded border-slate-300 text-teal-700" /> Pilih Semua Sekolah
+                </label>
+                <div class="max-h-52 overflow-y-auto space-y-1.5 p-2 rounded-xl border border-slate-200 bg-slate-50 mb-4">
+                  ${state.schools.length === 0 ? `<p class="text-xs text-slate-400 text-center py-2">Belum ada sekolah terdaftar.</p>` :
+                    state.schools.map(s => `
+                      <label class="flex items-center gap-2 p-1.5 rounded-lg bg-white border border-slate-200 cursor-pointer text-xs">
+                        <input type="checkbox" value="${escapeHtml(s.id)}" class="chk-redist-school rounded border-slate-300 text-teal-700" />
+                        <span class="font-semibold text-slate-800 truncate">${escapeHtml(s.namaSekolah)}</span>
+                      </label>
+                    `).join('')}
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <button type="button" id="btn-cancel-redist" class="py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-bold">Batal</button>
+                  <button type="button" id="btn-confirm-redist" class="py-2 rounded-xl bg-teal-700 text-white text-xs font-bold">Kirim Sekarang</button>
+                </div>
+              </div>
+            </div>
+          `;
+          const chkAll = document.getElementById('chk-redist-all');
+          if (chkAll) chkAll.onchange = () => {
+            document.querySelectorAll('.chk-redist-school').forEach(c => { c.checked = chkAll.checked; });
+          };
+          document.getElementById('btn-cancel-redist').onclick = () => { root.innerHTML = ''; };
+          document.getElementById('btn-confirm-redist').onclick = async () => {
+            const targetIds = Array.from(document.querySelectorAll('.chk-redist-school:checked')).map(c => c.value);
+            if (targetIds.length === 0) return toast('Pilih minimal 1 sekolah tujuan!', 'error');
+            const payload = {
+              namaToko: t.namaToko,
+              slogan: t.slogan || '',
+              alamat: t.alamat || '',
+              pemilik: t.pemilik || '',
+              logoToko: t.logoToko || ''
+            };
+            try {
+              if (IS_PREVIEW) {
+                targetIds.forEach(schoolId => {
+                  const store = getSchoolStore(schoolId);
+                  store.tokoList.unshift({ id: 'tk-adm-' + Date.now() + '-' + Math.floor(Math.random() * 1000), ...payload });
+                });
+              } else {
+                await Promise.all(
+                  targetIds.map(schoolId => fbFs.addDoc(fbFs.collection(db, 'sekolah', schoolId, 'toko'), payload))
+                );
+              }
+              root.innerHTML = '';
+              showSuccessPopup('Berhasil Didistribusikan!', `"${t.namaToko}" telah dikirim ke ${targetIds.length} akun sekolah.`);
+            } catch (err) {
+              toast('Gagal mendistribusikan: ' + err.message, 'error');
+            }
+          };
+        };
+      });
+
+      document.querySelectorAll('[data-del-master-toko]').forEach(btn => {
+        btn.onclick = async () => {
+          const id = btn.dataset.delMasterToko;
+          if (!IS_PREVIEW) {
+            await fbFs.deleteDoc(fbFs.doc(db, 'master_toko', id));
+          }
+          state.masterToko = state.masterToko.filter(x => x.id !== id);
+          toast('Toko dihapus dari Master Toko Admin', 'success');
+          render();
+        };
+      });
 
       // BKU Upload Controls
       const selBkuBulan = document.getElementById('bku-filter-bulan');
