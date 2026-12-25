@@ -1842,6 +1842,14 @@ const firebaseConfig = {
       const btnLogoutMob = document.getElementById('btn-logout-mob');
       if (btnLogoutMob) btnLogoutMob.onclick = showLogoutConfirm;
 
+      // Persetujuan Sekolah (ACC / Tolak)
+      document.querySelectorAll('[data-acc]').forEach(btn => {
+        btn.onclick = () => updateSchoolStatus(btn.dataset.acc, 'approved');
+      });
+      document.querySelectorAll('[data-reject]').forEach(btn => {
+        btn.onclick = () => updateSchoolStatus(btn.dataset.reject, 'rejected');
+      });
+
       // Toggle Tema Gelap / Terang
       ['btn-toggle-theme', 'btn-toggle-theme-mob', 'btn-toggle-theme-auth'].forEach(id => {
         const el = document.getElementById(id);
