@@ -117,6 +117,83 @@
       stroke-dashoffset: 48;
       animation: drawCheck 0.45s 0.15s ease-out forwards;
     }
+
+    /* Mode Tema Gelap (Dark Mode) */
+    body.dark-theme {
+      background: #0f172a;
+      color: #f1f5f9;
+    }
+    body.dark-theme .glass {
+      background: rgba(30, 41, 59, 0.88);
+      border: 1px solid rgba(71, 85, 105, 0.5);
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+      color: #f1f5f9;
+    }
+    body.dark-theme h1,
+    body.dark-theme h2,
+    body.dark-theme h3,
+    body.dark-theme .text-slate-900,
+    body.dark-theme .text-slate-800 {
+      color: #f8fafc !important;
+    }
+    body.dark-theme .text-slate-700,
+    body.dark-theme .text-slate-600 {
+      color: #cbd5e1 !important;
+    }
+    body.dark-theme .text-slate-500 {
+      color: #94a3b8 !important;
+    }
+    body.dark-theme input:not([type="file"]),
+    body.dark-theme select,
+    body.dark-theme textarea {
+      background: #0f172a !important;
+      color: #f8fafc !important;
+      border-color: #334155 !important;
+    }
+    body.dark-theme .bg-white {
+      background: #1e293b;
+      color: #f1f5f9;
+    }
+    body.dark-theme .bg-slate-100 {
+      background: #0f172a !important;
+    }
+    body.dark-theme .border-slate-200,
+    body.dark-theme .border-slate-100 {
+      border-color: #334155 !important;
+    }
+    body.dark-theme #print-area,
+    body.dark-theme #print-area .bg-white {
+      background: #ffffff !important;
+      color: #0f172a !important;
+    }
+    body.dark-theme #print-area h1,
+    body.dark-theme #print-area h2,
+    body.dark-theme #print-area h3,
+    body.dark-theme #print-area .text-slate-900 {
+      color: inherit !important;
+    }
+
+    /* Background Batik Halaman Login */
+    .login-bg-wrap {
+      background-size: cover;
+      background-position: center;
+      background-repeat: repeat;
+    }
+    .batik-parang {
+      background-color: #0f766e;
+      background-image: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%235eead4' fill-opacity='0.22'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+      background-size: 60px 60px;
+    }
+    .batik-megamendung {
+      background-color: #1e3a8a;
+      background-image: url("data:image/svg+xml,%3Csvg width='80' height='40' viewBox='0 0 80 40' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 40c10-20 20-20 30 0 10-20 20-20 30 0 10-20 20-20 30 0' fill='none' stroke='%2393c5fd' stroke-opacity='0.28' stroke-width='3'/%3E%3Cpath d='M0 24c10-20 20-20 30 0 10-20 20-20 30 0 10-20 20-20 30 0' fill='none' stroke='%23dbeafe' stroke-opacity='0.18' stroke-width='2'/%3E%3C/svg%3E");
+      background-size: 80px 40px;
+    }
+    .batik-kawung {
+      background-color: #451a03;
+      background-image: url("data:image/svg+xml,%3Csvg width='48' height='48' viewBox='0 0 48 48' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23fcd34d' stroke-opacity='0.28' stroke-width='2'%3E%3Cellipse cx='24' cy='12' rx='8' ry='12'/%3E%3Cellipse cx='24' cy='36' rx='8' ry='12'/%3E%3Cellipse cx='12' cy='24' rx='12' ry='8'/%3E%3Cellipse cx='36' cy='24' rx='12' ry='8'/%3E%3C/g%3E%3C/svg%3E");
+      background-size: 48px 48px;
+    }
   </style>
 </head>
 <body>
@@ -148,6 +225,7 @@ const firebaseConfig = {
   messagingSenderId: "310412718152",
   appId: "1:310412718152:web:3923857ed40a733115687d"
 };
+
     // Konfigurasi Worker PDF.js
     if (window.pdfjsLib) {
       window.pdfjsLib.GlobalWorkerOptions.workerSrc =
@@ -209,10 +287,13 @@ const firebaseConfig = {
       session: null, // { role: 'admin' | 'user', schoolId?, school? }
       authTab: 'login-user', // 'login-user' | 'login-admin' | 'register'
       activeMenu: 'dashboard',
+      theme: 'light', // 'light' | 'dark'
       appConfig: {
         title: 'SI-BOSP Kuitansi & Nota',
         footer: 'Aplikasi SPJ BOSP Multi-Sekolah',
-        logoUrl: ''
+        logoUrl: '',
+        loginBatikPreset: 'batik-parang', // 'batik-parang' | 'batik-megamendung' | 'batik-kawung' | 'none'
+        loginBatikCustomUrl: ''
       },
       schools: [],
       kuitansiGuru: [],
@@ -358,6 +439,75 @@ const firebaseConfig = {
       el.textContent = msg;
       container.appendChild(el);
       setTimeout(() => el.remove(), 3500);
+    }
+
+    function applyTheme() {
+      if (state.theme === 'dark') {
+        document.body.classList.add('dark-theme');
+      } else {
+        document.body.classList.remove('dark-theme');
+      }
+    }
+
+    function toggleTheme() {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      applyTheme();
+      render();
+    }
+
+    // Popup Animasi Lingkaran Hitung Mundur Saat Login
+    function showLoginCountdown(label = 'Memverifikasi akun...') {
+      const root = document.getElementById('modal-root');
+      const radius = 38;
+      const circumference = 2 * Math.PI * radius;
+      let percent = 0;
+
+      root.innerHTML = `
+        <div class="fixed inset-0 z-[9998] bg-slate-900/55 backdrop-blur-sm flex items-center justify-center p-4">
+          <div class="bg-white rounded-3xl p-7 max-w-xs w-full text-center shadow-2xl animate-pop">
+            <div class="relative w-24 h-24 mx-auto mb-3">
+              <svg class="w-24 h-24 -rotate-90" viewBox="0 0 96 96">
+                <circle cx="48" cy="48" r="${radius}" fill="none" stroke="#e2e8f0" stroke-width="8" />
+                <circle id="login-ring-bar" cx="48" cy="48" r="${radius}" fill="none" stroke="#0f766e" stroke-width="8"
+                  stroke-linecap="round" stroke-dasharray="${circumference}" stroke-dashoffset="${circumference}" />
+              </svg>
+              <div id="login-ring-text" class="absolute inset-0 flex items-center justify-center text-lg font-extrabold text-teal-700">0%</div>
+            </div>
+            <h3 class="text-base font-extrabold text-slate-900">Mohon Tunggu</h3>
+            <p id="login-ring-label" class="text-xs text-slate-500 mt-1">${escapeHtml(label)}</p>
+          </div>
+        </div>
+      `;
+
+      const bar = document.getElementById('login-ring-bar');
+      const txt = document.getElementById('login-ring-text');
+      const lbl = document.getElementById('login-ring-label');
+
+      const update = (val) => {
+        percent = Math.min(100, Math.max(0, val));
+        if (bar) bar.style.strokeDashoffset = String(circumference - (percent / 100) * circumference);
+        if (txt) txt.textContent = Math.round(percent) + '%';
+      };
+
+      const timer = setInterval(() => {
+        if (percent < 90) update(percent + 8);
+      }, 60);
+
+      return {
+        setLabel: (msg) => { if (lbl) lbl.textContent = msg; },
+        finish: () => new Promise(resolve => {
+          clearInterval(timer);
+          update(100);
+          setTimeout(() => {
+            root.innerHTML = '';
+            resolve();
+          }, 260);
+        }),
+        close: () => {
+          clearInterval(timer);
+          root.innerHTML = '';
+        }
+      };
     }
 
     // Popup Animasi Ceklis Selesai
@@ -530,16 +680,19 @@ const firebaseConfig = {
 
     // AUTENTIKASI HYBRID
     async function loginUser(username, password) {
+      const loader = showLoginCountdown('Memverifikasi akun sekolah...');
       if (IS_PREVIEW) {
         const s = state.schools.find(x => x.username === username && x.password === password);
-        if (!s) return toast('Username atau password salah!', 'error');
-        if (s.status === 'pending') return toast('Akun sekolah masih menunggu ACC Admin.', 'error');
-        if (s.status !== 'approved') return toast('Akun sekolah ditolak / nonaktif.', 'error');
+        if (!s) { loader.close(); return toast('Username atau password salah!', 'error'); }
+        if (s.status === 'pending') { loader.close(); return toast('Akun sekolah masih menunggu ACC Admin.', 'error'); }
+        if (s.status !== 'approved') { loader.close(); return toast('Akun sekolah ditolak / nonaktif.', 'error'); }
+        loader.setLabel('Memuat database sekolah...');
         state.session = { role: 'user', schoolId: s.id, school: s };
         await loadSchoolDocs(s.id);
         state.activeMenu = 'dashboard';
         state.previewDoc = null;
         state.bulkPrintDocs = null;
+        await loader.finish();
         toast(`Selamat datang, ${s.namaSekolah}`, 'success');
         render();
         return;
@@ -547,42 +700,51 @@ const firebaseConfig = {
       try {
         const q = fbFs.query(fbFs.collection(db, 'sekolah'), fbFs.where('username', '==', username));
         const snap = await fbFs.getDocs(q);
-        if (snap.empty) return toast('Username tidak ditemukan!', 'error');
+        if (snap.empty) { loader.close(); return toast('Username tidak ditemukan!', 'error'); }
         const docSnap = snap.docs[0];
         const s = { id: docSnap.id, ...docSnap.data() };
-        if (s.password !== password) return toast('Password salah!', 'error');
-        if (s.status === 'pending') return toast('Akun sekolah masih menunggu ACC Admin.', 'error');
-        if (s.status !== 'approved') return toast('Akun sekolah ditolak / nonaktif.', 'error');
+        if (s.password !== password) { loader.close(); return toast('Password salah!', 'error'); }
+        if (s.status === 'pending') { loader.close(); return toast('Akun sekolah masih menunggu ACC Admin.', 'error'); }
+        if (s.status !== 'approved') { loader.close(); return toast('Akun sekolah ditolak / nonaktif.', 'error'); }
+        loader.setLabel('Memuat database sekolah...');
         state.session = { role: 'user', schoolId: s.id, school: s };
         await loadSchoolDocs(s.id);
         state.activeMenu = 'dashboard';
+        await loader.finish();
         toast(`Selamat datang, ${s.namaSekolah}`, 'success');
         render();
       } catch (err) {
+        loader.close();
         toast('Gagal login: ' + err.message, 'error');
       }
     }
 
     async function loginAdmin(email, password) {
+      const loader = showLoginCountdown('Memverifikasi Super Admin...');
       if (IS_PREVIEW) {
         if (email === 'admin@bosp.id' && password === 'admin123') {
           state.session = { role: 'admin', email };
           state.activeMenu = 'dashboard';
+          await loader.finish();
           toast('Login Admin berhasil (Preview)', 'success');
           render();
         } else {
+          loader.close();
           toast('Gunakan demo admin: admin@bosp.id / admin123', 'error');
         }
         return;
       }
       try {
         const cred = await fbAuth.signInWithEmailAndPassword(auth, email, password);
+        loader.setLabel('Memuat data seluruh sekolah...');
         state.session = { role: 'admin', email: cred.user.email };
         await loadSchools();
         state.activeMenu = 'dashboard';
+        await loader.finish();
         toast('Login Admin berhasil', 'success');
         render();
       } catch (err) {
+        loader.close();
         toast('Login Admin gagal: ' + err.message, 'error');
       }
     }
@@ -1006,9 +1168,23 @@ const firebaseConfig = {
       const logoHtml = state.appConfig.logoUrl
         ? `<img src="${escapeHtml(state.appConfig.logoUrl)}" alt="Logo" class="w-14 h-14 rounded-2xl object-contain bg-white p-1 mx-auto mb-3 shadow-lg border border-slate-100" onerror="this.outerHTML='<div class=&quot;w-14 h-14 rounded-2xl bg-teal-700 text-white flex items-center justify-center mx-auto mb-3 shadow-lg font-extrabold text-xl&quot;>B</div>'" />`
         : `<div class="w-14 h-14 rounded-2xl bg-teal-700 text-white flex items-center justify-center mx-auto mb-3 shadow-lg font-extrabold text-xl">B</div>`;
+      const customBatik = state.appConfig.loginBatikCustomUrl;
+      const presetClass = (!customBatik && state.appConfig.loginBatikPreset && state.appConfig.loginBatikPreset !== 'none')
+        ? state.appConfig.loginBatikPreset
+        : '';
+      const bgStyle = customBatik
+        ? `background-image:url('${escapeHtml(customBatik)}'); background-size:cover; background-position:center;`
+        : '';
+      const fallbackGradient = (!customBatik && (!state.appConfig.loginBatikPreset || state.appConfig.loginBatikPreset === 'none'))
+        ? (state.theme === 'dark' ? 'bg-slate-900' : 'bg-gradient-to-br from-teal-50 via-slate-50 to-slate-100')
+        : '';
       return `
-        <div class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-teal-50 via-slate-50 to-slate-100">
-          <div class="glass rounded-3xl p-6 sm:p-8 w-full max-w-md shadow-xl">
+        <div class="min-h-screen flex items-center justify-center p-4 login-bg-wrap relative ${presetClass} ${fallbackGradient}" style="${bgStyle}">
+          ${(customBatik || presetClass) ? `<div class="absolute inset-0 ${state.theme === 'dark' ? 'bg-slate-950/65' : 'bg-white/20'} pointer-events-none"></div>` : ''}
+          <button id="btn-toggle-theme-auth" title="Ganti Tema Gelap/Terang" class="fixed top-4 right-4 z-20 p-2.5 rounded-xl glass text-slate-700 hover:scale-105 transition">
+            <i data-lucide="${state.theme === 'dark' ? 'sun' : 'moon'}" class="w-5 h-5"></i>
+          </button>
+          <div class="glass relative z-10 rounded-3xl p-6 sm:p-8 w-full max-w-md shadow-2xl">
             <div class="text-center mb-5">
               ${logoHtml}
               <h1 class="text-xl font-extrabold text-slate-900">${escapeHtml(state.appConfig.title)}</h1>
@@ -1132,6 +1308,23 @@ const firebaseConfig = {
               </div>
               <input name="logoUrl" id="input-admin-logo-url" value="${escapeHtml(state.appConfig.logoUrl || '')}" placeholder="Atau tempel URL logo: https://contoh.com/logo.png" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs" />
               <p class="text-[11px] text-slate-500 mt-1">Kosongkan untuk memakai ikon huruf "B" bawaan.</p>
+            </div>
+            <div class="pt-3 border-t border-slate-200">
+              <label class="font-semibold block mb-1">Background Batik Halaman Login</label>
+              <select name="loginBatikPreset" id="select-batik-preset" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold mb-2">
+                <option value="batik-parang" ${(state.appConfig.loginBatikPreset || 'batik-parang') === 'batik-parang' ? 'selected' : ''}>Batik Parang Klasik (Teal)</option>
+                <option value="batik-megamendung" ${state.appConfig.loginBatikPreset === 'batik-megamendung' ? 'selected' : ''}>Batik Megamendung (Biru)</option>
+                <option value="batik-kawung" ${state.appConfig.loginBatikPreset === 'batik-kawung' ? 'selected' : ''}>Batik Kawung (Coklat Emas)</option>
+                <option value="none" ${state.appConfig.loginBatikPreset === 'none' ? 'selected' : ''}>Tanpa Batik (Polos)</option>
+              </select>
+              <div class="flex items-center gap-2 mb-2">
+                <label class="px-3.5 py-2 rounded-xl bg-teal-700 text-white text-xs font-bold cursor-pointer hover:bg-teal-800">
+                  Upload Batik dari Desktop
+                  <input id="input-admin-batik-file" type="file" accept="image/*" class="hidden" />
+                </label>
+                ${state.appConfig.loginBatikCustomUrl ? `<button type="button" id="btn-clear-batik" class="px-3 py-2 rounded-xl border border-rose-200 text-rose-600 text-xs font-semibold">Hapus Custom</button>` : ''}
+              </div>
+              <input name="loginBatikCustomUrl" id="input-admin-batik-url" value="${escapeHtml(state.appConfig.loginBatikCustomUrl || '')}" placeholder="Atau URL gambar batik kustom" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs" />
             </div>
             <button type="submit" class="px-5 py-2.5 rounded-xl bg-teal-700 text-white font-bold">Simpan Pengaturan</button>
           </form>
@@ -1462,9 +1655,14 @@ const firebaseConfig = {
               `).join('')}
             </nav>
           </div>
-          <button id="btn-logout" class="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-rose-200 text-rose-600 text-sm font-semibold hover:bg-rose-50">
-            <i data-lucide="log-out" class="w-4 h-4"></i> Keluar
-          </button>
+          <div class="space-y-2">
+            <button id="btn-toggle-theme" class="w-full flex items-center justify-center gap-2 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-100">
+              <i data-lucide="${state.theme === 'dark' ? 'sun' : 'moon'}" class="w-4 h-4"></i> Tema ${state.theme === 'dark' ? 'Terang' : 'Gelap'}
+            </button>
+            <button id="btn-logout" class="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-rose-200 text-rose-600 text-sm font-semibold hover:bg-rose-50">
+              <i data-lucide="log-out" class="w-4 h-4"></i> Keluar
+            </button>
+          </div>
         </aside>
 
         <main class="main-content min-h-screen">
@@ -1477,6 +1675,9 @@ const firebaseConfig = {
               <i data-lucide="${item.icon}" class="w-4 h-4"></i> ${item.label.split(' ')[0]}
             </button>
           `).join('')}
+          <button id="btn-toggle-theme-mob" class="flex flex-col items-center gap-0.5 px-2 py-1.5 rounded-xl text-[10px] font-bold text-slate-500">
+            <i data-lucide="${state.theme === 'dark' ? 'sun' : 'moon'}" class="w-4 h-4"></i> Tema
+          </button>
           <button id="btn-logout-mob" class="flex flex-col items-center gap-0.5 px-2 py-1.5 rounded-xl text-[10px] font-bold text-rose-600">
             <i data-lucide="log-out" class="w-4 h-4"></i> Keluar
           </button>
@@ -1523,6 +1724,12 @@ const firebaseConfig = {
       const btnLogoutMob = document.getElementById('btn-logout-mob');
       if (btnLogoutMob) btnLogoutMob.onclick = showLogoutConfirm;
 
+      // Toggle Tema Gelap / Terang
+      ['btn-toggle-theme', 'btn-toggle-theme-mob', 'btn-toggle-theme-auth'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.onclick = toggleTheme;
+      });
+
       // Admin Actions
       document.querySelectorAll('[data-acc]').forEach(btn => {
         btn.onclick = () => updateSchoolStatus(btn.dataset.acc, 'approved');
@@ -1545,13 +1752,33 @@ const firebaseConfig = {
           toast(err.message, 'error');
         }
       };
+      const inputAdminBatikFile = document.getElementById('input-admin-batik-file');
+      if (inputAdminBatikFile) inputAdminBatikFile.onchange = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          const dataUrl = await fileToDataUrl(file);
+          state.appConfig.loginBatikCustomUrl = dataUrl;
+          const urlInput = document.getElementById('input-admin-batik-url');
+          if (urlInput) urlInput.value = dataUrl;
+          render();
+          toast('Background batik diupload! Klik Simpan Pengaturan.', 'info');
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      };
+      const btnClearBatik = document.getElementById('btn-clear-batik');
+      if (btnClearBatik) btnClearBatik.onclick = () => {
+        state.appConfig.loginBatikCustomUrl = '';
+        render();
+      };
       const formCfg = document.getElementById('form-app-config');
       if (formCfg) formCfg.onsubmit = async (e) => {
         e.preventDefault();
         const data = Object.fromEntries(new FormData(e.target).entries());
         state.appConfig = { ...state.appConfig, ...data };
         if (!IS_PREVIEW) await fbFs.setDoc(fbFs.doc(db, 'pengaturan_global', 'app'), state.appConfig, { merge: true });
-        showSuccessPopup('Tersimpan!', 'Pengaturan & logo aplikasi berhasil diperbarui.');
+        showSuccessPopup('Tersimpan!', 'Pengaturan, logo & batik berhasil diperbarui.');
         render();
       };
 
