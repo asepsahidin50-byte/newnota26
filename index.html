@@ -799,6 +799,22 @@
     }
 
     // AUTENTIKASI HYBRID
+    function saveSessionState() {
+      try {
+        if (state.session) {
+          localStorage.setItem('sibosp_session', JSON.stringify(state.session));
+          localStorage.setItem('sibosp_active_menu', state.activeMenu || 'dashboard');
+        }
+      } catch (_) {}
+    }
+
+    function clearSessionState() {
+      try {
+        localStorage.removeItem('sibosp_session');
+        localStorage.removeItem('sibosp_active_menu');
+      } catch (_) {}
+    }
+
     async function loginUser(username, password) {
       const loader = showLoginCountdown('Memverifikasi akun sekolah...');
       if (IS_PREVIEW) {
@@ -810,6 +826,7 @@
         state.session = { role: 'user', schoolId: s.id, school: s };
         await loadSchoolDocs(s.id);
         state.activeMenu = 'dashboard';
+        saveSessionState();
         state.previewDoc = null;
         state.bulkPrintDocs = null;
         await loader.finish();
@@ -830,6 +847,7 @@
         state.session = { role: 'user', schoolId: s.id, school: s };
         await loadSchoolDocs(s.id);
         state.activeMenu = 'dashboard';
+        saveSessionState();
         await loader.finish();
         toast(`Selamat datang, ${s.namaSekolah}`, 'success');
         render();
@@ -845,6 +863,7 @@
         if (email === 'admin@bosp.id' && password === 'admin123') {
           state.session = { role: 'admin', email };
           state.activeMenu = 'dashboard';
+          saveSessionState();
           await loader.finish();
           toast('Login Admin berhasil (Preview)', 'success');
           render();
@@ -861,6 +880,7 @@
         await loadSchools();
         await loadMasterToko();
         state.activeMenu = 'dashboard';
+        saveSessionState();
         await loader.finish();
         toast('Login Admin berhasil', 'success');
         render();
@@ -911,6 +931,7 @@
       if (!IS_PREVIEW && state.session?.role === 'admin' && auth) {
         await fbAuth.signOut(auth).catch(() => {});
       }
+      clearSessionState();
       state.session = null;
       state.previewDoc = null;
       state.bulkPrintDocs = null;
@@ -1968,6 +1989,7 @@
       document.querySelectorAll('[data-nav]').forEach(btn => {
         btn.onclick = () => {
           state.activeMenu = btn.dataset.nav;
+          saveSessionState();
           state.previewDoc = null;
           state.bulkPrintDocs = null;
           render();
@@ -2058,6 +2080,44 @@
       if (inputAdminLogoFile) inputAdminLogoFile.onchange = async (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
+        try {
+          const dataUrl = await fileToDataUrl(file);
+          state.appConfig.logoUrl = dataUrl;
+          const urlInput = document.getElementById('input-admin-logo-url');
+          if (urlInput) urlInput.value = dataUrl;
+          const prev = document.getElementById('live-admin-logo-preview');
+          if (prev) prev.innerHTML = `<img src="${escapeHtml(dataUrl)}" class="w-full h-full object-contain" />`;
+          toast('Logo diperbarui secara live. Klik Simpan Pengaturan untuk menyimpan permanen.', 'success');
+        } catch (err) {
+          toast('Gagal membaca file logo: ' + err.message, 'error');
+        }
+      };
+
+      const chkAdminTokoAll = document.getElementById('chk-admin-toko-all');
+      if (chkAdminTokoAll) chkAdminTokoAll.onchange = () => {
+        document.querySelectorAll('.chk-admin-toko-school').forEach(c => {
+          c.checked = chkAdminTokoAll.checked;
+        });
+      };
+
+      const formAdminToko = document.getElementById('form-admin-toko');
+      if (formAdminToko) formAdminToko.onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const targetIds = Array.from(document.querySelectorAll('.chk-admin-toko-school:checked')).map(c => c.value);
+        if (targetIds.length === 0) return toast('Pilih minimal 1 akun sekolah tujuan!', 'error');
+        const logoFile = document.getElementById('input-admin-toko-logo-file')?.files?.[0];
+        let logoToko = '';
+        if (logoFile) {
+          try { logoToko = await fileToDataUrl(logoFile); } catch (_) {}
+        }
+        const payload = {
+          namaToko: fd.get('namaToko').trim(),
+          slogan: (fd.get('slogan') || '').trim(),
+          alamat: fd.get('alamat').trim(),
+          pemilik: (fd.get('pemilik') || '').trim(),
+          logoToko
+        };
         try {
           let masterId = 'mt-' + Date.now();
           if (IS_PREVIEW) {
@@ -2369,6 +2429,28 @@
       await initFirebase();
       setProgress(90);
       await loadAppConfig();
+      // Pulihkan sesi & menu terakhir agar tidak keluar saat halaman di-refresh
+      try {
+        const savedSession = localStorage.getItem('sibosp_session');
+        const savedMenu = localStorage.getItem('sibosp_active_menu');
+        if (savedSession) {
+          const parsed = JSON.parse(savedSession);
+          if (parsed && parsed.role === 'user' && parsed.schoolId) {
+            state.session = parsed;
+            await loadSchoolDocs(parsed.schoolId);
+            if (savedMenu) state.activeMenu = savedMenu;
+          } else if (parsed && parsed.role === 'admin') {
+            state.session = parsed;
+            if (!IS_PREVIEW) {
+              await loadSchools();
+              await loadMasterToko();
+            }
+            if (savedMenu) state.activeMenu = savedMenu;
+          }
+        }
+      } catch (_) {
+        clearSessionState();
+      }
       applyTheme();
       render();
 
