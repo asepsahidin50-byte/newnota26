@@ -1266,6 +1266,24 @@ const firebaseConfig = {
               </div>
             </div>
           </div>
+
+          ${(docObj.data.lampiranGambar && docObj.data.lampiranGambar.length > 0) ? `
+            <!-- LEMBAR LAMPIRAN BUKTI GAMBAR (Khusus Nota & Kuitansi Toko, 1-4 Gambar, Posisi Tengah) -->
+            <div class="bg-white p-6 sm:p-8 rounded-xl border border-slate-300" style="page-break-before: always;">
+              <h3 contenteditable="true" class="text-center text-base sm:text-lg font-extrabold uppercase tracking-wider mb-1 text-slate-900">LAMPIRAN BUKTI PEMBAYARAN / DOKUMENTASI</h3>
+              <p contenteditable="true" class="text-center text-xs text-slate-600 mb-6">
+                Nomor BPU / Nota: <strong>${escapeHtml(docObj.data.nomorNota)}</strong> &bull; ${escapeHtml(docObj.data.namaToko || 'Toko / Penyedia')} &bull; ${escapeHtml(formatTglIndo(docObj.data.tanggal))}
+              </p>
+              <div class="flex flex-wrap items-center justify-center gap-4 mx-auto max-w-3xl">
+                ${docObj.data.lampiranGambar.slice(0, 4).map((imgUrl, idx) => `
+                  <div class="${docObj.data.lampiranGambar.length === 1 ? 'w-full max-w-lg' : 'w-[calc(50%-0.5rem)]'} flex flex-col items-center justify-center p-2 border border-slate-200 rounded-xl bg-slate-50">
+                    <img src="${escapeHtml(imgUrl)}" alt="Bukti ${idx + 1}" class="max-h-[340px] w-auto object-contain rounded-lg mx-auto" />
+                    <p contenteditable="true" class="text-[11px] font-semibold text-slate-600 mt-1.5 text-center">Bukti ${idx + 1}</p>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
         </div>
       `;
     }
@@ -1516,6 +1534,13 @@ const firebaseConfig = {
                   <option value="#eff6ff" ${(state.previewDoc.data.bgColor || state.notaBg) === '#eff6ff' ? 'selected' : ''}>Nota: Biru Muda</option>
                   <option value="#fdf2f8" ${(state.previewDoc.data.bgColor || state.notaBg) === '#fdf2f8' ? 'selected' : ''}>Nota: Merah Muda</option>
                 </select>
+                <label class="px-3 py-2 rounded-xl bg-slate-800 text-white text-xs sm:text-sm font-semibold cursor-pointer flex items-center gap-1.5 hover:bg-slate-900">
+                  <i data-lucide="image-plus" class="w-4 h-4"></i> Lampiran (${(state.previewDoc.data.lampiranGambar || []).length}/4)
+                  <input id="input-nota-lampiran" type="file" accept="image/*" multiple class="hidden" />
+                </label>
+                ${(state.previewDoc.data.lampiranGambar && state.previewDoc.data.lampiranGambar.length > 0) ? `
+                  <button id="btn-clear-lampiran" class="px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 text-rose-600 text-xs sm:text-sm font-semibold">Hapus Lampiran</button>
+                ` : ''}
               ` : ''}
               <button onclick="window.print()" class="px-4 py-2 rounded-xl bg-teal-700 text-white text-sm font-semibold flex items-center gap-1.5 shadow-md">
                 <i data-lucide="printer" class="w-4 h-4"></i> Cetak / PDF
@@ -2001,6 +2026,38 @@ const firebaseConfig = {
       if (selPrevBg) selPrevBg.onchange = () => {
         state.notaBg = selPrevBg.value;
         if (state.previewDoc?.type === 'nota') state.previewDoc.data.bgColor = selPrevBg.value;
+        render();
+      };
+      const inputNotaLampiran = document.getElementById('input-nota-lampiran');
+      if (inputNotaLampiran) inputNotaLampiran.onchange = async (e) => {
+        const files = Array.from(e.target.files || []).slice(0, 4);
+        if (files.length === 0 || state.previewDoc?.type !== 'nota') return;
+        try {
+          const urls = await Promise.all(files.map(f => fileToDataUrl(f)));
+          state.previewDoc.data.lampiranGambar = urls;
+          if (!IS_PREVIEW && state.previewDoc.data.id) {
+            await fbFs.updateDoc(
+              fbFs.doc(db, 'sekolah', state.session.schoolId, 'nota_toko', state.previewDoc.data.id),
+              { lampiranGambar: urls }
+            );
+          }
+          showSuccessPopup('Lampiran Ditambahkan!', `${urls.length} gambar bukti siap dicetak di lembar lampiran.`);
+          render();
+        } catch (err) {
+          toast('Gagal memuat gambar lampiran: ' + err.message, 'error');
+        }
+      };
+      const btnClearLampiran = document.getElementById('btn-clear-lampiran');
+      if (btnClearLampiran) btnClearLampiran.onclick = async () => {
+        if (state.previewDoc?.type !== 'nota') return;
+        state.previewDoc.data.lampiranGambar = [];
+        if (!IS_PREVIEW && state.previewDoc.data.id) {
+          await fbFs.updateDoc(
+            fbFs.doc(db, 'sekolah', state.session.schoolId, 'nota_toko', state.previewDoc.data.id),
+            { lampiranGambar: [] }
+          );
+        }
+        toast('Lampiran bukti dihapus', 'info');
         render();
       };
       const selRiwayatBulan = document.getElementById('riwayat-filter-bulan');
