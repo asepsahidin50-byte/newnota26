@@ -1893,6 +1893,41 @@ const firebaseConfig = {
         showSuccessPopup('Tersimpan!', 'Pengaturan, logo & batik berhasil diperbarui.');
         render();
       };
+      const inputAdminLogoFile = document.getElementById('input-admin-logo-file');
+      if (inputAdminLogoFile) inputAdminLogoFile.onchange = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          const dataUrl = await fileToDataUrl(file);
+          state.appConfig.logoUrl = dataUrl;
+          const urlInput = document.getElementById('input-admin-logo-url');
+          if (urlInput) urlInput.value = dataUrl;
+          const preview = document.getElementById('live-admin-logo-preview');
+          if (preview) preview.innerHTML = `<img src="${escapeHtml(dataUrl)}" class="w-full h-full object-contain" />`;
+          toast('Logo dipilih! Klik Simpan Pengaturan untuk menyimpan permanen.', 'success');
+        } catch (err) {
+          toast('Gagal memuat logo: ' + err.message, 'error');
+        }
+      };
+      const inputAdminBatikFile = document.getElementById('input-admin-batik-file');
+      if (inputAdminBatikFile) inputAdminBatikFile.onchange = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          const dataUrl = await fileToDataUrl(file);
+          state.appConfig.loginBatikCustomUrl = dataUrl;
+          const urlInput = document.getElementById('input-admin-batik-url');
+          if (urlInput) urlInput.value = dataUrl;
+          toast('Gambar batik dipilih! Klik Simpan Pengaturan untuk menyimpan permanen.', 'success');
+        } catch (err) {
+          toast('Gagal memuat gambar batik: ' + err.message, 'error');
+        }
+      };
+      const btnClearBatik = document.getElementById('btn-clear-batik');
+      if (btnClearBatik) btnClearBatik.onclick = () => {
+        state.appConfig.loginBatikCustomUrl = '';
+        render();
+      };
 
       // BKU Upload Controls
       const selBkuBulan = document.getElementById('bku-filter-bulan');
