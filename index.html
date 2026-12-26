@@ -671,10 +671,38 @@ const firebaseConfig = {
       });
     }
 
-    async function loadSchools() {
-      if (IS_PREVIEW) return;
-      const snap = await fbFs.getDocs(fbFs.collection(db, 'sekolah'));
-      state.schools = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    // Kompresi otomatis gambar (memperkecil KB sambil menjaga kualitas cetak)
+    function compressImageToDataUrl(file, maxDim = 1200, quality = 0.78) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Gagal membaca gambar'));
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = () => resolve(reader.result);
+          img.onload = () => {
+            let { width, height } = img;
+            if (width > maxDim || height > maxDim) {
+              if (width > height) {
+                height = Math.round((height * maxDim) / width);
+                width = maxDim;
+              } else {
+                width = Math.round((width * maxDim) / height);
+                height = maxDim;
+              }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, width, height);
+            ctx.drawImage(img, 0, 0, width, height);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
     }
 
     async function loadMasterToko() {
@@ -836,6 +864,7 @@ const firebaseConfig = {
         state.session = { role: 'user', schoolId: s.id, school: s };
         await loadSchoolDocs(s.id);
         state.activeMenu = 'dashboard';
+        state.riwayatFilterBulan = 'ALL';
         saveSessionState();
         state.previewDoc = null;
         state.bulkPrintDocs = null;
@@ -857,6 +886,7 @@ const firebaseConfig = {
         state.session = { role: 'user', schoolId: s.id, school: s };
         await loadSchoolDocs(s.id);
         state.activeMenu = 'dashboard';
+        state.riwayatFilterBulan = 'ALL';
         saveSessionState();
         await loader.finish();
         toast(`Selamat datang, ${s.namaSekolah}`, 'success');
@@ -981,10 +1011,30 @@ const firebaseConfig = {
 
       // Validasi Bulan & Tahun sebelum lanjut
       const upperText = fullText.toUpperCase();
-      const selBulan = state.bkuFilterBulan.toUpperCase();
+      let selBulan = state.bkuFilterBulan.toUpperCase();
       const selTahun = state.bkuFilterTahun;
-      if (!upperText.includes(selBulan) || !upperText.includes(selTahun)) {
+      if (!upperText.includes(selTahun)) {
+        throw new Error(`File BKU tidak sesuai! Tahun ${selTahun} tidak ditemukan di dalam PDF.`);
+      }
+      if (selBulan === 'ALL') {
+        const detectedBulan = BULAN_LIST.find(b => upperText.includes(b));
+        if (!detectedBulan) {
+          throw new Error(`Bulan tidak terdeteksi di dalam file PDF (${file.name}). Pastikan PDF adalah BKU resmi.`);
+        }
+        selBulan = detectedBulan;
+      } else if (!upperText.includes(selBulan)) {
         throw new Error(`File BKU tidak sesuai! Anda memilih ${selBulan} ${selTahun}, tetapi tidak ditemukan di dalam PDF.`);
+      }
+
+      // Cegah upload ulang BKU untuk bulan & tahun yang sudah ada agar data tidak menumpuk
+      const targetBulanNum = Object.keys(BULAN_MAP).find(k => BULAN_MAP[k] === selBulan) || '';
+      const targetYm = `${selTahun}-${targetBulanNum}`;
+      const sudahAda = [
+        ...state.kuitansiGuru.map(d => String(d.tanggal || '').slice(0, 7)),
+        ...state.notaToko.map(d => String(d.tanggal || '').slice(0, 7))
+      ].includes(targetYm);
+      if (sudahAda) {
+        throw new Error(`BKU bulan ${selBulan} ${selTahun} sudah pernah diunggah! Hapus data bulan tersebut di menu Riwayat terlebih dahulu jika ingin mengunggah ulang.`);
       }
 
       const txList = [];
@@ -1661,13 +1711,16 @@ const firebaseConfig = {
                   <button id="btn-clear-lampiran" class="px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 text-rose-600 text-xs sm:text-sm font-semibold">Hapus Lampiran</button>
                 ` : ''}
               ` : ''}
+              <button id="btn-save-preview-edit" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold flex items-center gap-1.5 shadow-md">
+                <i data-lucide="save" class="w-4 h-4"></i> Simpan Perubahan
+              </button>
               <button onclick="window.print()" class="px-4 py-2 rounded-xl bg-teal-700 text-white text-sm font-semibold flex items-center gap-1.5 shadow-md">
                 <i data-lucide="printer" class="w-4 h-4"></i> Cetak / PDF
               </button>
             </div>
           </div>
           <p class="text-[11px] text-teal-800 bg-teal-50 border border-teal-200 rounded-xl px-3 py-1.5 mb-3 no-print">
-            Tips: <strong>Klik langsung teks</strong> mana saja (nama kwitansi, nama toko, alamat, uraian, barang, atau tanda tangan) untuk mengedit sebelum dicetak.
+            Tips: <strong>Klik langsung teks</strong> mana saja untuk mengedit, lalu klik tombol <strong>Simpan Perubahan</strong> agar tersimpan permanen sebelum dicetak.
           </p>
           <div id="print-area">
             ${renderDocumentPreview(state.previewDoc)}
@@ -1711,16 +1764,18 @@ const firebaseConfig = {
             <p class="text-xs text-slate-600 mb-4">Pilih <strong>Tahun & Bulan</strong> terlebih dahulu. Jika file PDF tidak sesuai, upload otomatis ditolak.</p>
             <div class="flex flex-wrap items-center gap-3">
               <select id="bku-filter-bulan" class="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold">
+                <option value="ALL" ${state.bkuFilterBulan === 'ALL' ? 'selected' : ''}>SEMUA BULAN (Otomatis Deteksi)</option>
                 ${BULAN_LIST.map(b => `<option value="${b}" ${state.bkuFilterBulan === b ? 'selected' : ''}>${b}</option>`).join('')}
               </select>
               <select id="bku-filter-tahun" class="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold">
                 ${(state.appConfig.tahunList && state.appConfig.tahunList.length ? state.appConfig.tahunList : ['2024', '2025', '2026', '2027']).map(y => `<option value="${y}" ${state.bkuFilterTahun === y ? 'selected' : ''}>${y}</option>`).join('')}
               </select>
               <label class="px-5 py-2.5 rounded-xl bg-teal-700 text-white text-sm font-bold cursor-pointer shadow-md hover:bg-teal-800">
-                Pilih File BKU PDF
-                <input id="input-bku-pdf" type="file" accept="application/pdf" class="hidden" />
+                Pilih File BKU PDF (1 atau Banyak)
+                <input id="input-bku-pdf" type="file" accept="application/pdf" multiple class="hidden" />
               </label>
             </div>
+            <p class="text-[11px] text-slate-500 mt-3">Opsional: Anda dapat memilih <strong>1 file PDF</strong> atau langsung <strong>beberapa file PDF sekaligus</strong> (misal beberapa bulan).</p>
           </div>
         `;
       }
@@ -1730,6 +1785,9 @@ const firebaseConfig = {
           ...state.kuitansiGuru.map(d => String(d.tanggal || '').slice(0, 7)),
           ...state.notaToko.map(d => String(d.tanggal || '').slice(0, 7))
         ].filter(Boolean))).sort();
+        if (state.riwayatFilterBulan !== 'ALL' && !allMonths.includes(state.riwayatFilterBulan)) {
+          state.riwayatFilterBulan = 'ALL';
+        }
         const filterYm = state.riwayatFilterBulan;
         const filteredGuru = filterYm === 'ALL' ? state.kuitansiGuru : state.kuitansiGuru.filter(d => String(d.tanggal || '').startsWith(filterYm));
         const filteredNota = filterYm === 'ALL' ? state.notaToko : state.notaToko.filter(d => String(d.tanggal || '').startsWith(filterYm));
@@ -1755,6 +1813,9 @@ const firebaseConfig = {
               </button>
               <button id="btn-print-all" class="px-3.5 py-2 rounded-xl bg-teal-700 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5">
                 <i data-lucide="printer" class="w-4 h-4"></i> Cetak Semua
+              </button>
+              <button id="btn-delete-all-docs" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5">
+                <i data-lucide="trash-2" class="w-4 h-4"></i> Hapus Semua
               </button>
             </div>
           </div>
@@ -2236,17 +2297,29 @@ const firebaseConfig = {
       if (selBkuTahun) selBkuTahun.onchange = () => { state.bkuFilterTahun = selBkuTahun.value; };
       const inputBku = document.getElementById('input-bku-pdf');
       if (inputBku) inputBku.onchange = async (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        toast('Membaca file BKU PDF...', 'info');
-        try {
-          const count = await parseBkuPdf(file);
-          showSuccessPopup('Upload Selesai!', `Berhasil membuat ${count} dokumen otomatis dari BKU.`);
+        const files = Array.from(e.target.files || []);
+        if (files.length === 0) return;
+        toast(`Membaca ${files.length} file BKU PDF...`, 'info');
+        let totalCreated = 0;
+        const errors = [];
+        for (const file of files) {
+          try {
+            const count = await parseBkuPdf(file);
+            totalCreated += count;
+          } catch (err) {
+            errors.push(`${file.name}: ${err.message || 'Gagal membaca BKU PDF'}`);
+          }
+        }
+        e.target.value = '';
+        if (totalCreated > 0) {
+          showSuccessPopup('Upload Selesai!', `Berhasil membuat ${totalCreated} dokumen otomatis dari ${files.length - errors.length} file BKU.`);
+          if (errors.length > 0) {
+            toast(`Sebagian file gagal: ${errors[0]}`, 'error');
+          }
           state.activeMenu = 'riwayat';
           render();
-        } catch (err) {
-          toast(err.message || 'Gagal membaca BKU PDF', 'error');
-          e.target.value = '';
+        } else if (errors.length > 0) {
+          toast(errors[0], 'error');
         }
       };
 
@@ -2270,13 +2343,160 @@ const firebaseConfig = {
         btn.onclick = () => deleteDocRecord('nota', btn.dataset.delNota);
       });
 
+      const btnDeleteAllDocs = document.getElementById('btn-delete-all-docs');
+      if (btnDeleteAllDocs) btnDeleteAllDocs.onclick = () => {
+        const filterYm = state.riwayatFilterBulan;
+        const targetGuru = filterYm === 'ALL' ? state.kuitansiGuru : state.kuitansiGuru.filter(d => String(d.tanggal || '').startsWith(filterYm));
+        const targetNota = filterYm === 'ALL' ? state.notaToko : state.notaToko.filter(d => String(d.tanggal || '').startsWith(filterYm));
+        const total = targetGuru.length + targetNota.length;
+        if (total === 0) return toast('Tidak ada dokumen untuk dihapus.', 'info');
+
+        const labelScope = filterYm === 'ALL' ? 'SELURUH kuitansi & nota' : `kuitansi & nota bulan ${formatBulanTahun(filterYm)}`;
+        const root = document.getElementById('modal-root');
+        root.innerHTML = `
+          <div class="fixed inset-0 z-[9998] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+            <div class="bg-white rounded-3xl p-6 max-w-sm w-full text-center shadow-2xl animate-pop">
+              <div class="w-14 h-14 rounded-full bg-rose-100 text-rose-600 mx-auto mb-3 flex items-center justify-center">
+                <i data-lucide="trash-2" class="w-7 h-7"></i>
+              </div>
+              <h3 class="text-lg font-extrabold text-slate-900">Hapus Semua Dokumen?</h3>
+              <p class="text-xs text-slate-500 mt-1 mb-5">Anda akan menghapus <strong>${total} dokumen</strong> (${escapeHtml(labelScope)}). Tindakan ini tidak dapat dibatalkan.</p>
+              <div class="grid grid-cols-2 gap-2.5">
+                <button id="btn-cancel-del-all" class="py-2.5 rounded-xl border border-slate-200 text-slate-700 text-sm font-bold hover:bg-slate-50">Batal</button>
+                <button id="btn-confirm-del-all" class="py-2.5 rounded-xl bg-rose-600 text-white text-sm font-bold hover:bg-rose-700">Ya, Hapus Semua</button>
+              </div>
+            </div>
+          </div>
+        `;
+        if (window.lucide) window.lucide.createIcons();
+        document.getElementById('btn-cancel-del-all').onclick = () => { root.innerHTML = ''; };
+        document.getElementById('btn-confirm-del-all').onclick = async () => {
+          const schoolId = state.session.schoolId;
+          const guruIds = targetGuru.map(x => x.id);
+          const notaIds = targetNota.map(x => x.id);
+          try {
+            if (IS_PREVIEW) {
+              const store = getSchoolStore(schoolId);
+              store.kuitansiGuru = store.kuitansiGuru.filter(x => !guruIds.includes(x.id));
+              store.notaToko = store.notaToko.filter(x => !notaIds.includes(x.id));
+              state.kuitansiGuru = store.kuitansiGuru;
+              state.notaToko = store.notaToko;
+            } else {
+              await Promise.all([
+                ...guruIds.map(id => fbFs.deleteDoc(fbFs.doc(db, 'sekolah', schoolId, 'kuitansi_guru', id))),
+                ...notaIds.map(id => fbFs.deleteDoc(fbFs.doc(db, 'sekolah', schoolId, 'nota_toko', id)))
+              ]);
+              state.kuitansiGuru = state.kuitansiGuru.filter(x => !guruIds.includes(x.id));
+              state.notaToko = state.notaToko.filter(x => !notaIds.includes(x.id));
+            }
+            if (filterYm !== 'ALL') state.riwayatFilterBulan = 'ALL';
+            root.innerHTML = '';
+            showSuccessPopup('Berhasil Dihapus!', `${total} dokumen kuitansi & nota telah dihapus.`);
+            render();
+          } catch (err) {
+            root.innerHTML = '';
+            toast('Gagal menghapus semua dokumen: ' + err.message, 'error');
+          }
+        };
+      };
+
       // Preview & Bulk Print Controls
       const btnCloseBulk = document.getElementById('btn-close-bulk');
       if (btnCloseBulk) btnCloseBulk.onclick = () => { state.bulkPrintDocs = null; render(); };
       const btnClose = document.getElementById('btn-close-preview');
       if (btnClose) btnClose.onclick = () => { state.previewDoc = null; render(); };
+
+      // Helper simpan perubahan dokumen preview ke PreviewStore / Firestore
+      const persistPreviewDoc = async (docObj) => {
+        if (!docObj || !docObj.data || !docObj.data.id) return;
+        const schoolId = state.session.schoolId;
+        const colName = docObj.type === 'guru' ? 'kuitansi_guru' : 'nota_toko';
+        const { id, ...updatePayload } = docObj.data;
+        if (IS_PREVIEW) {
+          const store = getSchoolStore(schoolId);
+          const list = docObj.type === 'guru' ? store.kuitansiGuru : store.notaToko;
+          const idx = list.findIndex(x => x.id === id);
+          if (idx >= 0) list[idx] = { ...list[idx], ...updatePayload };
+        } else {
+          await fbFs.updateDoc(fbFs.doc(db, 'sekolah', schoolId, colName, id), updatePayload);
+        }
+        const stateList = docObj.type === 'guru' ? state.kuitansiGuru : state.notaToko;
+        const sIdx = stateList.findIndex(x => x.id === id);
+        if (sIdx >= 0) stateList[sIdx] = { ...stateList[sIdx], ...updatePayload };
+      };
+
+      const btnSavePreviewEdit = document.getElementById('btn-save-preview-edit');
+      if (btnSavePreviewEdit) btnSavePreviewEdit.onclick = async () => {
+        if (!state.previewDoc) return;
+        const area = document.getElementById('print-area');
+        if (!area) return;
+        try {
+          if (state.previewDoc.type === 'nota') {
+            // Baca kembali editan manual dari elemen contenteditable di Nota & Kuitansi Toko
+            const h3s = area.querySelectorAll('h3[contenteditable="true"]');
+            if (h3s[1]) {
+              const editedNamaToko = h3s[1].innerText.trim();
+              if (editedNamaToko) state.previewDoc.data.namaToko = editedNamaToko;
+            }
+            const sloganEl = area.querySelector('p.text-red-600[contenteditable="true"]');
+            if (sloganEl) state.previewDoc.data.sloganToko = sloganEl.innerText.trim();
+            const alamatEl = area.querySelector('div.bg-blue-900[contenteditable="true"]');
+            if (alamatEl) {
+              state.previewDoc.data.alamatToko = alamatEl.innerText.replace(/^Alamat\s*:\s*/i, '').trim();
+            }
+            const notaRows = area.querySelectorAll('div.border-blue-900 table tbody tr');
+            const newItems = [];
+            notaRows.forEach(tr => {
+              const tds = tr.querySelectorAll('td[contenteditable="true"]');
+              if (tds.length >= 3) {
+                const qty = parseFloat(tds[0].innerText.replace(/[^0-9.,]/g, '').replace(',', '.')) || 0;
+                const uraian = tds[1].innerText.trim();
+                const harga = parseInt(tds[2].innerText.replace(/[^0-9]/g, ''), 10) || 0;
+                if (uraian) {
+                  newItems.push({ uraian, qty: qty || 1, harga });
+                }
+              }
+            });
+            if (newItems.length > 0) {
+              state.previewDoc.data.items = newItems;
+              state.previewDoc.data.totalNominal = newItems.reduce((a, b) => a + (Number(b.qty) * Number(b.harga)), 0);
+            }
+          } else if (state.previewDoc.type === 'guru') {
+            // Baca kembali editan manual dari Kuitansi Guru & Tendik
+            const infoRows = area.querySelectorAll('table')[0]?.querySelectorAll('tr');
+            if (infoRows && infoRows.length >= 4) {
+              const bpuSpan = infoRows[0].querySelector('span[contenteditable="true"]');
+              if (bpuSpan) state.previewDoc.data.nomorBpu = bpuSpan.innerText.trim();
+              const uraianSpan = infoRows[3].querySelector('span[contenteditable="true"]');
+              if (uraianSpan) state.previewDoc.data.uraian = uraianSpan.innerText.trim();
+            }
+            const listRows = area.querySelectorAll('table')[1]?.querySelectorAll('tbody tr');
+            const newPenerima = [];
+            if (listRows) {
+              listRows.forEach(tr => {
+                const tds = tr.querySelectorAll('td[contenteditable="true"]');
+                if (tds.length >= 2) {
+                  const nama = tds[0].innerText.trim();
+                  const jumlah = parseInt(tds[1].innerText.replace(/[^0-9]/g, ''), 10) || 0;
+                  if (nama) newPenerima.push({ nama, jabatan: 'Guru / Tendik', jumlah });
+                }
+              });
+            }
+            if (newPenerima.length > 0) {
+              state.previewDoc.data.daftarPenerima = newPenerima;
+              state.previewDoc.data.totalNominal = newPenerima.reduce((a, b) => a + Number(b.jumlah || 0), 0);
+            }
+          }
+          await persistPreviewDoc(state.previewDoc);
+          showSuccessPopup('Tersimpan!', 'Seluruh perubahan manual pada dokumen telah disimpan permanen.');
+          render();
+        } catch (err) {
+          toast('Gagal menyimpan perubahan: ' + err.message, 'error');
+        }
+      };
+
       const selPrevToko = document.getElementById('select-preview-toko');
-      if (selPrevToko) selPrevToko.onchange = () => {
+      if (selPrevToko) selPrevToko.onchange = async () => {
         const t = state.tokoList.find(x => x.id === selPrevToko.value);
         if (t && state.previewDoc?.type === 'nota') {
           state.previewDoc.data.tokoId = t.id;
@@ -2285,111 +2505,85 @@ const firebaseConfig = {
           state.previewDoc.data.alamatToko = t.alamat || '';
           state.previewDoc.data.pemilikToko = t.pemilik || '';
           state.previewDoc.data.logoToko = t.logoToko || '';
-          toast(`Toko diubah ke ${t.namaToko}`, 'success');
+          try {
+            await persistPreviewDoc(state.previewDoc);
+            toast(`Toko diubah & disimpan ke ${t.namaToko}`, 'success');
+          } catch (err) {
+            toast('Toko berubah, namun gagal menyimpan: ' + err.message, 'error');
+          }
           render();
         }
       };
       const selPrevTpl = document.getElementById('select-preview-template');
-      if (selPrevTpl) selPrevTpl.onchange = () => { state.previewDoc.data.desainTemplate = selPrevTpl.value; render(); };
+      if (selPrevTpl) selPrevTpl.onchange = async () => {
+        state.previewDoc.data.desainTemplate = selPrevTpl.value;
+        try { await persistPreviewDoc(state.previewDoc); } catch (_) {}
+        render();
+      };
       const selKuitansiBg = document.getElementById('select-kuitansi-bg');
-      if (selKuitansiBg) selKuitansiBg.onchange = () => {
+      if (selKuitansiBg) selKuitansiBg.onchange = async () => {
         state.kuitansiTokoBg = selKuitansiBg.value;
-        if (state.previewDoc?.type === 'nota') state.previewDoc.data.kuitansiBgColor = selKuitansiBg.value;
+        if (state.previewDoc?.type === 'nota') {
+          state.previewDoc.data.kuitansiBgColor = selKuitansiBg.value;
+          try { await persistPreviewDoc(state.previewDoc); } catch (_) {}
+        }
         render();
       };
       const selPrevBg = document.getElementById('select-preview-bg');
-      if (selPrevBg) selPrevBg.onchange = () => {
+      if (selPrevBg) selPrevBg.onchange = async () => {
         state.notaBg = selPrevBg.value;
-        if (state.previewDoc?.type === 'nota') state.previewDoc.data.bgColor = selPrevBg.value;
+        if (state.previewDoc?.type === 'nota') {
+          state.previewDoc.data.bgColor = selPrevBg.value;
+          try { await persistPreviewDoc(state.previewDoc); } catch (_) {}
+        }
         render();
       };
+
+      // Upload Foto Lampiran (Bisa satu-satu, otomatis diperkecil KB, maks 4 foto)
       const inputNotaLampiran = document.getElementById('input-nota-lampiran');
       if (inputNotaLampiran) inputNotaLampiran.onchange = async (e) => {
-        const files = Array.from(e.target.files || []).slice(0, 4);
+        const files = Array.from(e.target.files || []);
         if (files.length === 0 || state.previewDoc?.type !== 'nota') return;
+        const existing = Array.isArray(state.previewDoc.data.lampiranGambar)
+          ? [...state.previewDoc.data.lampiranGambar]
+          : [];
+        const remaining = 4 - existing.length;
+        if (remaining <= 0) {
+          toast('Maksimal 4 gambar lampiran. Hapus lampiran terlebih dahulu jika ingin mengganti.', 'error');
+          e.target.value = '';
+          return;
+        }
+        const toProcess = files.slice(0, remaining);
+        toast(`Mengompres & menambahkan ${toProcess.length} foto lampiran...`, 'info');
         try {
-          const urls = await Promise.all(files.map(f => fileToDataUrl(f)));
-          state.previewDoc.data.lampiranGambar = urls;
-          if (!IS_PREVIEW && state.previewDoc.data.id) {
-            await fbFs.updateDoc(
-              fbFs.doc(db, 'sekolah', state.session.schoolId, 'nota_toko', state.previewDoc.data.id),
-              { lampiranGambar: urls }
-            );
+          for (const file of toProcess) {
+            const compressed = await compressImageToDataUrl(file, 1200, 0.78);
+            existing.push(compressed);
           }
-          showSuccessPopup('Lampiran Ditambahkan!', `${urls.length} gambar bukti siap dicetak di lembar lampiran.`);
+          state.previewDoc.data.lampiranGambar = existing;
+          await persistPreviewDoc(state.previewDoc);
+          showSuccessPopup('Lampiran Ditambahkan!', `Total ${existing.length}/4 foto tersimpan (ukuran otomatis dikompres).`);
           render();
         } catch (err) {
-          toast('Gagal memuat gambar lampiran: ' + err.message, 'error');
+          toast('Gagal memproses foto lampiran: ' + err.message, 'error');
+        } finally {
+          e.target.value = '';
         }
       };
+
       const btnClearLampiran = document.getElementById('btn-clear-lampiran');
       if (btnClearLampiran) btnClearLampiran.onclick = async () => {
         if (state.previewDoc?.type !== 'nota') return;
         state.previewDoc.data.lampiranGambar = [];
-        if (!IS_PREVIEW && state.previewDoc.data.id) {
-          await fbFs.updateDoc(
-            fbFs.doc(db, 'sekolah', state.session.schoolId, 'nota_toko', state.previewDoc.data.id),
-            { lampiranGambar: [] }
-          );
+        try {
+          await persistPreviewDoc(state.previewDoc);
+          toast('Semua lampiran gambar dihapus.', 'success');
+          render();
+        } catch (err) {
+          toast('Gagal menghapus lampiran: ' + err.message, 'error');
         }
-        toast('Lampiran bukti dihapus', 'info');
-        render();
-      };
-      const selRiwayatBulan = document.getElementById('riwayat-filter-bulan');
-      if (selRiwayatBulan) selRiwayatBulan.onchange = () => { state.riwayatFilterBulan = selRiwayatBulan.value; render(); };
-      const btnPrintBulan = document.getElementById('btn-print-bulan');
-      if (btnPrintBulan) btnPrintBulan.onclick = () => {
-        const ym = state.riwayatFilterBulan;
-        const gDocs = (ym === 'ALL' ? state.kuitansiGuru : state.kuitansiGuru.filter(d => String(d.tanggal || '').startsWith(ym))).map(d => ({ type: 'guru', data: d }));
-        const nDocs = (ym === 'ALL' ? state.notaToko : state.notaToko.filter(d => String(d.tanggal || '').startsWith(ym))).map(d => ({ type: 'nota', data: d }));
-        const combined = [...gDocs, ...nDocs];
-        if (combined.length === 0) return toast('Tidak ada dokumen untuk dicetak pada filter ini.', 'error');
-        state.bulkPrintDocs = combined;
-        render();
-      };
-      const btnPrintAll = document.getElementById('btn-print-all');
-      if (btnPrintAll) btnPrintAll.onclick = () => {
-        const gDocs = state.kuitansiGuru.map(d => ({ type: 'guru', data: d }));
-        const nDocs = state.notaToko.map(d => ({ type: 'nota', data: d }));
-        const combined = [...gDocs, ...nDocs];
-        if (combined.length === 0) return toast('Belum ada dokumen untuk dicetak.', 'error');
-        state.bulkPrintDocs = combined;
-        render();
       };
 
-      // Data Toko Actions
-      const btnCancelEditToko = document.getElementById('btn-cancel-edit-toko');
-      if (btnCancelEditToko) btnCancelEditToko.onclick = () => {
-        state.editingTokoId = null;
-        render();
-      };
-      const formToko = document.getElementById('form-toko');
-      if (formToko) formToko.onsubmit = async (e) => {
-        e.preventDefault();
-        const fd = new FormData(e.target);
-        const logoFile = document.getElementById('input-toko-logo-file')?.files?.[0];
-        const existingToko = state.editingTokoId ? state.tokoList.find(x => x.id === state.editingTokoId) : null;
-        let logoToko = existingToko?.logoToko || '';
-        if (logoFile) {
-          try { logoToko = await fileToDataUrl(logoFile); } catch (_) {}
-        }
-        const payload = {
-          namaToko: fd.get('namaToko').trim(),
-          slogan: fd.get('slogan').trim(),
-          alamat: fd.get('alamat').trim(),
-          pemilik: fd.get('pemilik').trim(),
-          logoToko
-        };
-        if (state.editingTokoId) {
-          await updateToko(state.editingTokoId, payload);
-          state.editingTokoId = null;
-          showSuccessPopup('Toko Diperbarui!', 'Perubahan data & logo toko telah disimpan.');
-        } else {
-          await saveToko(payload);
-          showSuccessPopup('Toko Tersimpan!', 'Data & logo toko siap digunakan di nota.');
-        }
-        render();
-      };
       document.querySelectorAll('[data-edit-toko]').forEach(btn => {
         btn.onclick = () => {
           state.editingTokoId = btn.dataset.editToko;
