@@ -15,6 +15,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   <!-- PDF.js untuk membaca file BKU PDF -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <style id="dynamic-print-page"></style>
 
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
@@ -48,6 +49,24 @@
       border: 3px double #1e293b;
       font-family: Georgia, serif;
       color: #1e293b;
+    }
+    .tpl-minimalis {
+      border: 1px solid #94a3b8;
+      font-family: 'Inter', sans-serif;
+      color: #0f172a;
+      border-radius: 4px;
+    }
+    .tpl-formal {
+      border: 2px solid #1e3a8a;
+      font-family: 'Times New Roman', serif;
+      color: #1e3a8a;
+    }
+    .tpl-korporat {
+      border: 1px solid #cbd5e1;
+      border-left: 8px solid #0f766e;
+      font-family: 'Inter', sans-serif;
+      color: #0f172a;
+      border-radius: 6px;
     }
     /* Kwitansi Guru & Tendik tanpa garis hitam luar, full 1 lembar */
     .guru-full-sheet {
@@ -125,6 +144,20 @@
     @keyframes drawCheck {
       0% { stroke-dashoffset: 48; }
       100% { stroke-dashoffset: 0; }
+    }
+    @keyframes splashFloat {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    @keyframes splashShimmer {
+      0% { background-position: -200% 0; }
+      100% { background-position: 200% 0; }
+    }
+    .splash-float { animation: splashFloat 2.8s ease-in-out infinite; }
+    .splash-bar-shimmer {
+      background: linear-gradient(90deg, #2dd4bf 0%, #99f6e4 50%, #2dd4bf 100%);
+      background-size: 200% 100%;
+      animation: splashShimmer 1.6s linear infinite;
     }
     .animate-pop { animation: popIn 0.35s ease-out forwards; }
     .check-path {
@@ -297,15 +330,26 @@
   </style>
 </head>
 <body>
-  <!-- Splash Screen Loading 0-100% -->
-  <div id="splash-screen" class="fixed inset-0 z-[10000] bg-gradient-to-br from-teal-900 via-teal-800 to-slate-900 text-white flex flex-col items-center justify-center p-6 no-print transition-opacity duration-500">
-    <div class="w-16 h-16 rounded-2xl bg-white/10 backdrop-blur border border-white/20 flex items-center justify-center font-black text-3xl mb-4 shadow-2xl">B</div>
-    <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight mb-1">SI-BOSP Kuitansi & Nota</h1>
-    <p class="text-xs text-teal-200 mb-6">Mempersiapkan ruang kerja sekolah...</p>
-    <div class="w-64 h-2.5 bg-white/20 rounded-full overflow-hidden mb-2">
-      <div id="splash-bar" class="h-full bg-teal-300 rounded-full transition-all duration-150" style="width:0%"></div>
+  <!-- Splash Screen Loading 0-100% Modern -->
+  <div id="splash-screen" class="fixed inset-0 z-[10000] bg-gradient-to-br from-teal-900 via-teal-800 to-slate-900 text-white flex flex-col items-center justify-center p-6 no-print transition-opacity duration-500 overflow-hidden">
+    <div class="absolute -top-24 -left-24 w-72 h-72 rounded-full bg-teal-400/20 blur-3xl pointer-events-none"></div>
+    <div class="absolute -bottom-24 -right-24 w-80 h-80 rounded-full bg-cyan-400/20 blur-3xl pointer-events-none"></div>
+    <div id="splash-overlay" class="absolute inset-0 bg-slate-950/35 pointer-events-none"></div>
+    <div class="relative z-10 flex flex-col items-center text-center bg-white/10 backdrop-blur-xl border border-white/20 rounded-3xl px-8 py-9 shadow-2xl max-w-sm w-full">
+      <div id="splash-logo-wrap" class="splash-float w-20 h-20 rounded-2xl bg-white/15 backdrop-blur border border-white/30 flex items-center justify-center font-black text-4xl mb-5 shadow-2xl overflow-hidden">B</div>
+      <h1 id="splash-title" class="text-xl sm:text-2xl font-extrabold tracking-tight mb-1 drop-shadow">SI-BOSP Kuitansi & Nota</h1>
+      <p id="splash-subtitle" class="text-xs text-teal-100/90 mb-6 font-medium">Mempersiapkan ruang kerja sekolah...</p>
+      <div class="w-full h-2.5 bg-white/20 rounded-full overflow-hidden mb-2.5 p-0.5">
+        <div id="splash-bar" class="h-full splash-bar-shimmer rounded-full transition-all duration-150" style="width:0%"></div>
+      </div>
+      <div class="flex items-center justify-between w-full text-xs font-bold text-teal-100">
+        <span class="flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-teal-300 animate-pulse"></span>
+          Memuat sistem...
+        </span>
+        <span id="splash-pct">0%</span>
+      </div>
     </div>
-    <p id="splash-pct" class="text-sm font-bold text-teal-200">0%</p>
   </div>
 
   <div id="app"></div>
@@ -387,6 +431,10 @@ const firebaseConfig = {
         footer: 'Aplikasi SPJ BOSP Multi-Sekolah',
         creatorCredit: 'CREATIVE BY ASEP SAHIDIN',
         logoUrl: '',
+        splashLogoUrl: '',
+        splashSubtitle: 'Mempersiapkan ruang kerja sekolah...',
+        splashBgPreset: 'from-teal-900 via-teal-800 to-slate-900',
+        splashBgCustomUrl: '',
         loginBatikPreset: 'batik-parang', // 'batik-parang' | 'batik-megamendung' | 'batik-kawung' | 'none'
         loginBatikCustomUrl: '',
         tahunList: ['2024', '2025', '2026', '2027']
@@ -407,6 +455,12 @@ const firebaseConfig = {
       selectedNotaIds: [],
       notaBg: '#ffffff',
       kuitansiTokoBg: '#f8fafc',
+      printPaperSize: localStorage.getItem('sibosp_print_paper') || 'A4', // 'A4' | 'F4'
+      printMarginMm: localStorage.getItem('sibosp_print_margin') || '10',
+      printMarginTop: localStorage.getItem('sibosp_print_margin_top') || localStorage.getItem('sibosp_print_margin') || '10',
+      printMarginRight: localStorage.getItem('sibosp_print_margin_right') || localStorage.getItem('sibosp_print_margin') || '10',
+      printMarginBottom: localStorage.getItem('sibosp_print_margin_bottom') || localStorage.getItem('sibosp_print_margin') || '10',
+      printMarginLeft: localStorage.getItem('sibosp_print_margin_left') || localStorage.getItem('sibosp_print_margin') || '10',
       // Penyimpanan terpisah per sekolah saat IS_PREVIEW = true
       previewStore: {}
     };
@@ -570,6 +624,20 @@ const firebaseConfig = {
       document.body.classList.add(state.uiAccent || 'accent-teal');
       document.body.classList.remove('ui-design-glass', 'ui-design-minimal', 'ui-design-classic');
       document.body.classList.add(state.uiDesign || 'ui-design-glass');
+      applyPrintPageStyle();
+    }
+
+    function applyPrintPageStyle() {
+      const styleEl = document.getElementById('dynamic-print-page');
+      if (!styleEl) return;
+      const paper = state.printPaperSize === 'F4' ? '215mm 330mm' : 'A4';
+      const orient = state.previewDoc?.data?.orientasi === 'landscape' ? ' landscape' : ' portrait';
+      const clamp = (v) => Math.max(0, Math.min(40, parseInt(v, 10) || 0));
+      const mTop = clamp(state.printMarginTop);
+      const mRight = clamp(state.printMarginRight);
+      const mBottom = clamp(state.printMarginBottom);
+      const mLeft = clamp(state.printMarginLeft);
+      styleEl.textContent = `@media print { @page { size: ${paper}${orient}; margin: ${mTop}mm ${mRight}mm ${mBottom}mm ${mLeft}mm; } }`;
     }
 
     function toggleTheme() {
@@ -1604,6 +1672,7 @@ const firebaseConfig = {
                 <input name="slogan" placeholder="Bidang / Keterangan (mis: Menjual ATK atau Konsumsi Rapat)" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white" />
                 <input name="alamat" placeholder="Alamat Toko / Lokasi (opsional untuk non-toko)" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white" />
                 <input name="pemilik" placeholder="Nama Pemilik / Penanggung Jawab (untuk tanda tangan)" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white" />
+                <div>
                   <div class="flex items-center justify-between mb-2">
                     <label class="text-xs font-bold text-slate-700">Pilih Akun Sekolah Tujuan:</label>
                     <label class="text-xs font-semibold text-teal-700 flex items-center gap-1.5 cursor-pointer">
@@ -1698,11 +1767,44 @@ const firebaseConfig = {
               <input name="loginBatikCustomUrl" id="input-admin-batik-url" value="${escapeHtml(state.appConfig.loginBatikCustomUrl || '')}" placeholder="Atau URL gambar batik kustom" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs" />
             </div>
             <div class="pt-3 border-t border-slate-200">
-              <label class="font-semibold block mb-1">Daftar Tahun BKU (Bebas, pisahkan dengan koma)</label>
-              <input name="tahunListStr" value="${escapeHtml((state.appConfig.tahunList || ['2024', '2025', '2026', '2027']).join(', '))}" placeholder="Contoh: 2024, 2025, 2026, 2027, 2028, 2029" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs" />
-              <p class="text-[11px] text-slate-500 mt-1">Tahun yang ditambahkan akan otomatis muncul pada dropdown Upload BKU di semua akun sekolah.</p>
+              <label class="font-semibold block mb-1">Tampilan Loading (Splash Screen Modern)</label>
+              <p class="text-[11px] text-slate-500 mb-2">Atur logo, teks subjudul, dan background khusus saat halaman loading.</p>
+              <div class="flex items-center gap-3 mb-2">
+                <div id="live-admin-splash-logo-preview" class="w-11 h-11 rounded-xl border border-slate-200 bg-white flex items-center justify-center overflow-hidden shrink-0">
+                  ${(state.appConfig.splashLogoUrl || state.appConfig.logoUrl)
+                    ? `<img src="${escapeHtml(state.appConfig.splashLogoUrl || state.appConfig.logoUrl)}" class="w-full h-full object-contain" />`
+                    : `<span class="font-extrabold text-teal-700 text-base">B</span>`}
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <label class="px-3 py-1.5 rounded-xl bg-slate-800 text-white text-xs font-bold cursor-pointer hover:bg-slate-900">
+                    Upload Logo Loading
+                    <input id="input-admin-splash-logo-file" type="file" accept="image/*" class="hidden" />
+                  </label>
+                  ${state.appConfig.splashLogoUrl ? `<button type="button" id="btn-clear-splash-logo" class="px-2.5 py-1.5 rounded-xl border border-rose-200 text-rose-600 text-xs font-semibold">Hapus</button>` : ''}
+                </div>
+              </div>
+              <input name="splashLogoUrl" id="input-admin-splash-logo-url" value="${escapeHtml(state.appConfig.splashLogoUrl || '')}" placeholder="Atau URL logo loading khusus" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs mb-2" />
+              <input name="splashSubtitle" value="${escapeHtml(state.appConfig.splashSubtitle || 'Mempersiapkan ruang kerja sekolah...')}" placeholder="Teks subjudul loading..." class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs mb-2" />
+              <select name="splashBgPreset" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold mb-2">
+                <option value="from-teal-900 via-teal-800 to-slate-900" ${(state.appConfig.splashBgPreset || 'from-teal-900 via-teal-800 to-slate-900') === 'from-teal-900 via-teal-800 to-slate-900' ? 'selected' : ''}>Gradient Teal - Slate (Default)</option>
+                <option value="from-blue-900 via-indigo-900 to-slate-900" ${state.appConfig.splashBgPreset === 'from-blue-900 via-indigo-900 to-slate-900' ? 'selected' : ''}>Gradient Biru - Indigo</option>
+                <option value="from-emerald-900 via-teal-900 to-cyan-900" ${state.appConfig.splashBgPreset === 'from-emerald-900 via-teal-900 to-cyan-900' ? 'selected' : ''}>Gradient Emerald - Cyan</option>
+                <option value="from-slate-900 via-zinc-900 to-neutral-900" ${state.appConfig.splashBgPreset === 'from-slate-900 via-zinc-900 to-neutral-900' ? 'selected' : ''}>Gradient Hitam Elegan</option>
+              </select>
+              <div class="flex items-center gap-2 mb-2">
+                <label class="px-3.5 py-2 rounded-xl bg-teal-700 text-white text-xs font-bold cursor-pointer hover:bg-teal-800">
+                  Upload Background Loading
+                  <input id="input-admin-splash-file" type="file" accept="image/*" class="hidden" />
+                </label>
+                ${state.appConfig.splashBgCustomUrl ? `<button type="button" id="btn-clear-splash-bg" class="px-3 py-2 rounded-xl border border-rose-200 text-rose-600 text-xs font-semibold">Hapus Custom</button>` : ''}
+              </div>
+              <input name="splashBgCustomUrl" id="input-admin-splash-url" value="${escapeHtml(state.appConfig.splashBgCustomUrl || '')}" placeholder="Atau URL gambar background loading" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs" />
             </div>
-            <button type="submit" class="px-5 py-2.5 rounded-xl bg-teal-700 text-white font-bold">Simpan Pengaturan</button>
+            <div class="pt-3 border-t border-slate-200">
+              <label class="font-semibold block mb-1">Daftar Tahun Anggaran (pisahkan dengan koma)</label>
+              <input name="tahunListStr" value="${escapeHtml((state.appConfig.tahunList || ['2024', '2025', '2026', '2027']).join(', '))}" placeholder="2024, 2025, 2026, 2027" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold" />
+            </div>
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-teal-700 text-white font-bold shadow-md hover:bg-teal-800">Simpan Pengaturan</button>
           </form>
         </div>
       `;
@@ -1713,12 +1815,23 @@ const firebaseConfig = {
 
       if (state.bulkPrintDocs) {
         return `
-          <div class="mb-4 flex flex-wrap items-center justify-between gap-2 no-print">
+          <div class="mb-3 flex flex-wrap items-center justify-between gap-2 no-print">
             <button id="btn-close-bulk" class="px-4 py-2 rounded-xl bg-white border border-slate-200 text-sm font-semibold flex items-center gap-1.5">
-              <i data-lucide="arrow-left" class="w-4 h-4"></i> Kembali ke Riwayat
+              <i data-lucide="arrow-left" class="w-4 h-4"></i> Kembali
             </button>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
               <span class="text-xs font-semibold text-slate-600">Total ${state.bulkPrintDocs.length} lembar siap cetak</span>
+              <select id="select-print-paper" class="px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-semibold">
+                <option value="A4" ${state.printPaperSize === 'A4' ? 'selected' : ''}>Kertas: A4</option>
+                <option value="F4" ${state.printPaperSize === 'F4' ? 'selected' : ''}>Kertas: F4 / Folio</option>
+              </select>
+              <div class="flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-[11px] font-semibold text-slate-700" title="Margin Kertas (mm)">
+                <span class="text-slate-500">Margin (mm):</span>
+                <label class="flex items-center gap-1">Atas <input id="input-margin-top" type="number" min="0" max="40" value="${escapeHtml(state.printMarginTop)}" class="w-11 text-center border border-slate-200 rounded-md py-0.5 font-bold" /></label>
+                <label class="flex items-center gap-1">Bawah <input id="input-margin-bottom" type="number" min="0" max="40" value="${escapeHtml(state.printMarginBottom)}" class="w-11 text-center border border-slate-200 rounded-md py-0.5 font-bold" /></label>
+                <label class="flex items-center gap-1">Kiri <input id="input-margin-left" type="number" min="0" max="40" value="${escapeHtml(state.printMarginLeft)}" class="w-11 text-center border border-slate-200 rounded-md py-0.5 font-bold" /></label>
+                <label class="flex items-center gap-1">Kanan <input id="input-margin-right" type="number" min="0" max="40" value="${escapeHtml(state.printMarginRight)}" class="w-11 text-center border border-slate-200 rounded-md py-0.5 font-bold" /></label>
+              </div>
               <button onclick="window.print()" class="px-4 py-2 rounded-xl bg-teal-700 text-white text-sm font-semibold flex items-center gap-1.5 shadow-md">
                 <i data-lucide="printer" class="w-4 h-4"></i> Cetak Semua
               </button>
@@ -1750,6 +1863,9 @@ const firebaseConfig = {
                   <option value="tpl-klasik" ${state.previewDoc.data.desainTemplate === 'tpl-klasik' ? 'selected' : ''}>Desain: Klasik SPJ Resmi</option>
                   <option value="tpl-modern" ${state.previewDoc.data.desainTemplate === 'tpl-modern' ? 'selected' : ''}>Desain: Modern Minimalis</option>
                   <option value="tpl-elegan" ${state.previewDoc.data.desainTemplate === 'tpl-elegan' ? 'selected' : ''}>Desain: Elegan Bergaris</option>
+                  <option value="tpl-minimalis" ${state.previewDoc.data.desainTemplate === 'tpl-minimalis' ? 'selected' : ''}>Desain: Minimalis Bersih</option>
+                  <option value="tpl-formal" ${state.previewDoc.data.desainTemplate === 'tpl-formal' ? 'selected' : ''}>Desain: Formal Biru</option>
+                  <option value="tpl-korporat" ${state.previewDoc.data.desainTemplate === 'tpl-korporat' ? 'selected' : ''}>Desain: Korporat Teal</option>
                 </select>
                 <select id="select-kuitansi-bg" class="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-medium">
                   <option value="#f8fafc" ${(state.previewDoc.data.kuitansiBgColor || state.kuitansiTokoBg) === '#f8fafc' ? 'selected' : ''}>Kuitansi: Abu Elegan</option>
@@ -1776,6 +1892,17 @@ const firebaseConfig = {
               <button id="btn-save-preview-edit" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold flex items-center gap-1.5 shadow-md">
                 <i data-lucide="save" class="w-4 h-4"></i> Simpan Perubahan
               </button>
+              <select id="select-print-paper" class="px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-semibold">
+                <option value="A4" ${state.printPaperSize === 'A4' ? 'selected' : ''}>Kertas: A4</option>
+                <option value="F4" ${state.printPaperSize === 'F4' ? 'selected' : ''}>Kertas: F4 / Folio</option>
+              </select>
+              <div class="flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-[11px] font-semibold text-slate-700" title="Margin Kertas (mm)">
+                <span class="text-slate-500">Margin (mm):</span>
+                <label class="flex items-center gap-1">Atas <input id="input-margin-top" type="number" min="0" max="40" value="${escapeHtml(state.printMarginTop)}" class="w-11 text-center border border-slate-200 rounded-md py-0.5 font-bold" /></label>
+                <label class="flex items-center gap-1">Bawah <input id="input-margin-bottom" type="number" min="0" max="40" value="${escapeHtml(state.printMarginBottom)}" class="w-11 text-center border border-slate-200 rounded-md py-0.5 font-bold" /></label>
+                <label class="flex items-center gap-1">Kiri <input id="input-margin-left" type="number" min="0" max="40" value="${escapeHtml(state.printMarginLeft)}" class="w-11 text-center border border-slate-200 rounded-md py-0.5 font-bold" /></label>
+                <label class="flex items-center gap-1">Kanan <input id="input-margin-right" type="number" min="0" max="40" value="${escapeHtml(state.printMarginRight)}" class="w-11 text-center border border-slate-200 rounded-md py-0.5 font-bold" /></label>
+              </div>
               <button onclick="window.print()" class="px-4 py-2 rounded-xl bg-teal-700 text-white text-sm font-semibold flex items-center gap-1.5 shadow-md">
                 <i data-lucide="printer" class="w-4 h-4"></i> Cetak / PDF
               </button>
@@ -2016,6 +2143,50 @@ const firebaseConfig = {
                 <input name="slogan" value="${escapeHtml(editToko?.slogan || '')}" placeholder="Bidang / Keterangan (mis: Menjual ATK atau Konsumsi Rapat)" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white" />
                 <input name="alamat" value="${escapeHtml(editToko?.alamat || '')}" placeholder="Alamat Toko / Lokasi (opsional)" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white" />
                 <input name="pemilik" value="${escapeHtml(editToko?.pemilik || '')}" placeholder="Nama Pemilik / Penanggung Jawab (untuk tanda tangan)" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white" />
+                <div class="grid grid-cols-2 gap-2">
+                  <div>
+                    <label class="text-[11px] font-semibold text-slate-600 block mb-1">Warna Kuitansi</label>
+                    <select name="kuitansiBgColor" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold">
+                      <option value="#f8fafc" ${(editToko?.kuitansiBgColor || '#f8fafc') === '#f8fafc' ? 'selected' : ''}>Abu Elegan</option>
+                      <option value="#ffffff" ${editToko?.kuitansiBgColor === '#ffffff' ? 'selected' : ''}>Putih</option>
+                      <option value="#fffbeb" ${editToko?.kuitansiBgColor === '#fffbeb' ? 'selected' : ''}>Krem</option>
+                      <option value="#f0fdf4" ${editToko?.kuitansiBgColor === '#f0fdf4' ? 'selected' : ''}>Hijau Lembut</option>
+                      <option value="#eff6ff" ${editToko?.kuitansiBgColor === '#eff6ff' ? 'selected' : ''}>Biru Muda</option>
+                      <option value="#fdf2f8" ${editToko?.kuitansiBgColor === '#fdf2f8' ? 'selected' : ''}>Merah Muda</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="text-[11px] font-semibold text-slate-600 block mb-1">Warna Nota</label>
+                    <select name="bgColor" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold">
+                      <option value="#ffffff" ${(editToko?.bgColor || '#ffffff') === '#ffffff' ? 'selected' : ''}>Putih</option>
+                      <option value="#fffbeb" ${editToko?.bgColor === '#fffbeb' ? 'selected' : ''}>Krem</option>
+                      <option value="#f0fdf4" ${editToko?.bgColor === '#f0fdf4' ? 'selected' : ''}>Hijau Lembut</option>
+                      <option value="#eff6ff" ${editToko?.bgColor === '#eff6ff' ? 'selected' : ''}>Biru Muda</option>
+                      <option value="#fdf2f8" ${editToko?.bgColor === '#fdf2f8' ? 'selected' : ''}>Merah Muda</option>
+                      <option value="#f8fafc" ${editToko?.bgColor === '#f8fafc' ? 'selected' : ''}>Abu Elegan</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div>
+                    <label class="text-[11px] font-semibold text-slate-600 block mb-1">Desain Nota & Kuitansi</label>
+                    <select name="desainTemplate" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold">
+                      <option value="tpl-modern" ${(editToko?.desainTemplate || 'tpl-modern') === 'tpl-modern' ? 'selected' : ''}>Modern Minimalis</option>
+                      <option value="tpl-klasik" ${editToko?.desainTemplate === 'tpl-klasik' ? 'selected' : ''}>Klasik SPJ Resmi</option>
+                      <option value="tpl-elegan" ${editToko?.desainTemplate === 'tpl-elegan' ? 'selected' : ''}>Elegan Bergaris</option>
+                      <option value="tpl-minimalis" ${editToko?.desainTemplate === 'tpl-minimalis' ? 'selected' : ''}>Minimalis Bersih</option>
+                      <option value="tpl-formal" ${editToko?.desainTemplate === 'tpl-formal' ? 'selected' : ''}>Formal Biru</option>
+                      <option value="tpl-korporat" ${editToko?.desainTemplate === 'tpl-korporat' ? 'selected' : ''}>Korporat Teal</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="text-[11px] font-semibold text-slate-600 block mb-1">Orientasi Kertas</label>
+                    <select name="orientasi" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold">
+                      <option value="portrait" ${(editToko?.orientasi || 'portrait') === 'portrait' ? 'selected' : ''}>Portrait (Tegak)</option>
+                      <option value="landscape" ${editToko?.orientasi === 'landscape' ? 'selected' : ''}>Landscape (Mendatar)</option>
+                    </select>
+                  </div>
+                </div>
                 <div>
                   <label class="text-xs font-semibold text-slate-600 block mb-1">Logo Toko / Kegiatan (Opsional — dari Desktop/HP)</label>
                   ${editToko?.logoToko ? `<img src="${escapeHtml(editToko.logoToko)}" class="w-10 h-10 rounded-lg object-contain border border-slate-200 bg-white mb-2" />` : ''}
@@ -2298,8 +2469,53 @@ const firebaseConfig = {
           delete data.tahunListStr;
         }
         state.appConfig = { ...state.appConfig, ...data };
+        try { localStorage.setItem('sibosp_app_config', JSON.stringify(state.appConfig)); } catch (_) {}
         if (!IS_PREVIEW) await fbFs.setDoc(fbFs.doc(db, 'pengaturan_global', 'app'), state.appConfig, { merge: true });
-        showSuccessPopup('Tersimpan!', 'Pengaturan, logo, batik & daftar tahun berhasil diperbarui.');
+        showSuccessPopup('Tersimpan!', 'Pengaturan, logo, loading, batik & daftar tahun berhasil diperbarui.');
+        render();
+      };
+      const inputAdminSplashFile = document.getElementById('input-admin-splash-file');
+      if (inputAdminSplashFile) inputAdminSplashFile.onchange = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          const dataUrl = await compressImageToDataUrl(file, 1400, 0.8);
+          state.appConfig.splashBgCustomUrl = dataUrl;
+          const urlInput = document.getElementById('input-admin-splash-url');
+          if (urlInput) urlInput.value = dataUrl;
+          toast('Background loading dimuat. Klik Simpan Pengaturan untuk menyimpan permanen.', 'success');
+        } catch (err) {
+          toast('Gagal membaca file background loading: ' + err.message, 'error');
+        }
+      };
+      const inputAdminSplashLogoFile = document.getElementById('input-admin-splash-logo-file');
+      if (inputAdminSplashLogoFile) inputAdminSplashLogoFile.onchange = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          const dataUrl = await compressImageToDataUrl(file, 512, 0.85);
+          state.appConfig.splashLogoUrl = dataUrl;
+          const urlInput = document.getElementById('input-admin-splash-logo-url');
+          if (urlInput) urlInput.value = dataUrl;
+          const prev = document.getElementById('live-admin-splash-logo-preview');
+          if (prev) prev.innerHTML = `<img src="${escapeHtml(dataUrl)}" class="w-full h-full object-contain" />`;
+          toast('Logo loading dimuat. Klik Simpan Pengaturan untuk menyimpan permanen.', 'success');
+        } catch (err) {
+          toast('Gagal membaca file logo loading: ' + err.message, 'error');
+        }
+      };
+      const btnClearSplashLogo = document.getElementById('btn-clear-splash-logo');
+      if (btnClearSplashLogo) btnClearSplashLogo.onclick = () => {
+        state.appConfig.splashLogoUrl = '';
+        const urlInput = document.getElementById('input-admin-splash-logo-url');
+        if (urlInput) urlInput.value = '';
+        render();
+      };
+      const btnClearSplashBg = document.getElementById('btn-clear-splash-bg');
+      if (btnClearSplashBg) btnClearSplashBg.onclick = () => {
+        state.appConfig.splashBgCustomUrl = '';
+        const urlInput = document.getElementById('input-admin-splash-url');
+        if (urlInput) urlInput.value = '';
         render();
       };
       const inputAdminLogoFile = document.getElementById('input-admin-logo-file');
@@ -2601,6 +2817,39 @@ const firebaseConfig = {
       };
 
       // Preview & Bulk Print Controls
+      const selPrintPaper = document.getElementById('select-print-paper');
+      if (selPrintPaper) selPrintPaper.onchange = () => {
+        state.printPaperSize = selPrintPaper.value;
+        localStorage.setItem('sibosp_print_paper', state.printPaperSize);
+        applyPrintPageStyle();
+        toast(`Ukuran kertas diatur ke ${state.printPaperSize}`, 'success');
+      };
+      const inputPrintMargin = document.getElementById('input-print-margin');
+      if (inputPrintMargin) inputPrintMargin.onchange = () => {
+        const val = Math.max(0, Math.min(40, parseInt(inputPrintMargin.value, 10) || 0));
+        state.printMarginMm = String(val);
+        inputPrintMargin.value = String(val);
+        localStorage.setItem('sibosp_print_margin', state.printMarginMm);
+        applyPrintPageStyle();
+        toast(`Margin cetak diatur ke ${val} mm`, 'success');
+      };
+      const marginFields = [
+        { id: 'input-margin-top', stateKey: 'printMarginTop', lsKey: 'sibosp_print_margin_top', label: 'Atas' },
+        { id: 'input-margin-bottom', stateKey: 'printMarginBottom', lsKey: 'sibosp_print_margin_bottom', label: 'Bawah' },
+        { id: 'input-margin-left', stateKey: 'printMarginLeft', lsKey: 'sibosp_print_margin_left', label: 'Kiri' },
+        { id: 'input-margin-right', stateKey: 'printMarginRight', lsKey: 'sibosp_print_margin_right', label: 'Kanan' }
+      ];
+      marginFields.forEach(f => {
+        const el = document.getElementById(f.id);
+        if (el) el.onchange = () => {
+          const val = Math.max(0, Math.min(40, parseInt(el.value, 10) || 0));
+          state[f.stateKey] = String(val);
+          el.value = String(val);
+          localStorage.setItem(f.lsKey, String(val));
+          applyPrintPageStyle();
+          toast(`Margin ${f.label} diatur ke ${val} mm`, 'success');
+        };
+      });
       const btnCloseBulk = document.getElementById('btn-close-bulk');
       if (btnCloseBulk) btnCloseBulk.onclick = () => { state.bulkPrintDocs = null; render(); };
       const btnClose = document.getElementById('btn-close-preview');
@@ -2705,6 +2954,11 @@ const firebaseConfig = {
           state.previewDoc.data.alamatToko = t.alamat || '';
           state.previewDoc.data.pemilikToko = t.pemilik || '';
           state.previewDoc.data.logoToko = t.logoToko || '';
+          if (t.kuitansiBgColor) state.previewDoc.data.kuitansiBgColor = t.kuitansiBgColor;
+          if (t.bgColor) state.previewDoc.data.bgColor = t.bgColor;
+          if (t.desainTemplate) state.previewDoc.data.desainTemplate = t.desainTemplate;
+          if (t.orientasi) state.previewDoc.data.orientasi = t.orientasi;
+          applyPrintPageStyle();
           try {
             await persistPreviewDoc(state.previewDoc);
             toast(`Toko diubah & disimpan ke ${t.namaToko}`, 'success');
@@ -2799,6 +3053,10 @@ const firebaseConfig = {
           slogan: (fd.get('slogan') || '').trim(),
           alamat: (fd.get('alamat') || '').trim(),
           pemilik: (fd.get('pemilik') || '').trim(),
+          kuitansiBgColor: fd.get('kuitansiBgColor') || '#f8fafc',
+          bgColor: fd.get('bgColor') || '#ffffff',
+          desainTemplate: fd.get('desainTemplate') || 'tpl-modern',
+          orientasi: fd.get('orientasi') || 'portrait',
           logoToko
         };
         if (state.editingTokoId) {
@@ -2846,6 +3104,36 @@ const firebaseConfig = {
       const bar = document.getElementById('splash-bar');
       const pct = document.getElementById('splash-pct');
       const splash = document.getElementById('splash-screen');
+      const splashTitle = document.getElementById('splash-title');
+      const splashSubtitle = document.getElementById('splash-subtitle');
+      const splashLogoWrap = document.getElementById('splash-logo-wrap');
+
+      // Terapkan konfigurasi loading tersimpan seketika sebelum Firebase selesai
+      try {
+        const cachedCfg = localStorage.getItem('sibosp_app_config');
+        if (cachedCfg) {
+          state.appConfig = { ...state.appConfig, ...JSON.parse(cachedCfg) };
+        }
+      } catch (_) {}
+      const applySplashConfig = () => {
+        if (splashTitle && state.appConfig.title) splashTitle.textContent = state.appConfig.title;
+        if (splashSubtitle && state.appConfig.splashSubtitle) splashSubtitle.textContent = state.appConfig.splashSubtitle;
+        const activeSplashLogo = state.appConfig.splashLogoUrl || state.appConfig.logoUrl;
+        if (splashLogoWrap && activeSplashLogo) {
+          splashLogoWrap.innerHTML = `<img src="${escapeHtml(activeSplashLogo)}" alt="Logo" class="w-full h-full object-contain bg-white/95 p-1.5" />`;
+        }
+        if (splash) {
+          if (state.appConfig.splashBgCustomUrl) {
+            splash.style.backgroundImage = `url('${state.appConfig.splashBgCustomUrl}')`;
+            splash.style.backgroundSize = 'cover';
+            splash.style.backgroundPosition = 'center';
+          } else if (state.appConfig.splashBgPreset) {
+            splash.className = `fixed inset-0 z-[10000] bg-gradient-to-br ${state.appConfig.splashBgPreset} text-white flex flex-col items-center justify-center p-6 no-print transition-opacity duration-500 overflow-hidden`;
+          }
+        }
+      };
+      applySplashConfig();
+
       let progress = 0;
       const setProgress = (val) => {
         progress = val;
@@ -2856,47 +3144,19 @@ const firebaseConfig = {
         if (progress < 85) setProgress(progress + 5);
       }, 60);
 
-      await initFirebase();
-      setProgress(90);
-      await loadAppConfig();
-      // Pulihkan sesi & menu terakhir agar tidak keluar saat halaman di-refresh
       try {
-        const savedSession = localStorage.getItem('sibosp_session');
-        const savedMenu = localStorage.getItem('sibosp_active_menu');
-        if (savedSession) {
-          const parsed = JSON.parse(savedSession);
-          if (parsed && parsed.role === 'user' && parsed.schoolId) {
-            state.session = parsed;
-            await loadSchoolDocs(parsed.schoolId);
-            if (savedMenu) state.activeMenu = savedMenu;
-          } else if (parsed && parsed.role === 'admin') {
-            state.session = parsed;
-            if (!IS_PREVIEW) {
-              await loadSchools();
-              await loadMasterToko();
-            }
-            if (savedMenu) state.activeMenu = savedMenu;
-          }
-        }
-      } catch (_) {
-        clearSessionState();
-      } finally {
+        await initFirebase();
+        setProgress(90);
+        await loadAppConfig();
+        applySplashConfig();
         applyTheme();
-        try {
-          render();
-        } catch (err) {
-          console.error('Render error:', err);
-          clearSessionState();
-          state.session = null;
-          try {
-            render();
-          } catch (err2) {
-            const appEl = document.getElementById('app');
-            if (appEl) {
-              appEl.innerHTML = `<div class="min-h-screen flex items-center justify-center p-6"><div class="bg-white p-6 rounded-2xl shadow-lg max-w-md w-full text-center"><h2 class="font-bold text-rose-600 mb-2">Terjadi Kesalahan Tampilan</h2><p class="text-xs text-slate-600 mb-4">${escapeHtml(err2.message || String(err2))}</p><button onclick="localStorage.clear();location.reload();" class="px-4 py-2 rounded-xl bg-teal-700 text-white text-xs font-bold">Muat Ulang</button></div></div>`;
-            }
-          }
+        render();
+      } catch (err2) {
+        const appEl = document.getElementById('app');
+        if (appEl) {
+          appEl.innerHTML = `<div class="min-h-screen flex items-center justify-center p-6"><div class="bg-white p-6 rounded-2xl shadow-lg max-w-md w-full text-center"><h2 class="font-bold text-rose-600 mb-2">Terjadi Kesalahan Tampilan</h2><p class="text-xs text-slate-600 mb-4">${escapeHtml(err2.message || String(err2))}</p><button onclick="localStorage.clear();location.reload();" class="px-4 py-2 rounded-xl bg-teal-700 text-white text-xs font-bold">Muat Ulang</button></div></div>`;
         }
+      } finally {
         clearInterval(timer);
         setProgress(100);
         setTimeout(() => {
