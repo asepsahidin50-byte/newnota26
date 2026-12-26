@@ -1038,13 +1038,48 @@ const firebaseConfig = {
 
       // Validasi Bulan & Tahun sebelum lanjut
       const upperText = fullText.toUpperCase();
-      let selBulan = state.bkuFilterBulan.toUpperCase();
+      let selBulan = (state.bkuFilterBulan || 'ALL').toUpperCase();
       const selTahun = state.bkuFilterTahun;
       if (!upperText.includes(selTahun)) {
         throw new Error(`File BKU tidak sesuai! Tahun ${selTahun} tidak ditemukan di dalam PDF.`);
       }
       if (selBulan === 'ALL') {
-        const detectedBulan = BULAN_LIST.find(b => upperText.includes(b));
+        const namaFileUpper = (file.name || '').toUpperCase();
+        // 1. Prioritaskan header resmi di dalam PDF: "BULAN : FEBRUARI" / "BULAN FEBRUARI"
+        const headerBulanRegex = new RegExp(`BULAN\\s*:?\\s*(${BULAN_LIST.join('|')})`, 'i');
+        const headerMatch = upperText.match(headerBulanRegex);
+        let detectedBulan = headerMatch ? headerMatch[1].toUpperCase() : null;
+
+        // 2. Jika header tidak ketemu, cek nama file PDF
+        if (!detectedBulan) {
+          detectedBulan = BULAN_LIST.find(b => namaFileUpper.includes(b)) || null;
+        }
+
+        // 3. Jika masih belum ketemu, hitung bulan yang paling sering muncul pada baris BPU
+        if (!detectedBulan) {
+          const bpuMonthCount = {};
+          for (const line of allLines) {
+            if (!/BPU\s*\d+/i.test(line)) continue;
+            const m = line.match(/\d{2}-(\d{2})-\d{4}/);
+            if (m && BULAN_MAP[m[1]]) {
+              const bln = BULAN_MAP[m[1]];
+              bpuMonthCount[bln] = (bpuMonthCount[bln] || 0) + 1;
+            }
+          }
+          const topBulan = Object.entries(bpuMonthCount).sort((a, b) => b[1] - a[1])[0];
+          if (topBulan) detectedBulan = topBulan[0];
+        }
+
+        // 4. Fallback: tanggal dd-mm-yyyy pertama atau nama bulan pertama di teks PDF
+        if (!detectedBulan) {
+          const tglDet = upperText.match(/\d{2}-(\d{2})-\d{4}/);
+          if (tglDet && BULAN_MAP[tglDet[1]]) {
+            detectedBulan = BULAN_MAP[tglDet[1]];
+          } else {
+            detectedBulan = BULAN_LIST.find(b => upperText.includes(b)) || null;
+          }
+        }
+
         if (!detectedBulan) {
           throw new Error(`Bulan tidak terdeteksi di dalam file PDF (${file.name}). Pastikan PDF adalah BKU resmi.`);
         }
@@ -1554,21 +1589,21 @@ const firebaseConfig = {
 
       if (state.activeMenu === 'toko-admin') {
         return `
-          <h2 class="text-2xl font-extrabold text-slate-900 mb-1">Distribusi Toko ke Sekolah</h2>
-          <p class="text-sm text-slate-500 mb-5">Tambahkan data toko lalu ceklis akun sekolah tujuan. Data toko akan otomatis muncul di menu <strong>Data Toko</strong> setiap sekolah yang dipilih.</p>
+          <h2 class="text-2xl font-extrabold text-slate-900 mb-1">Distribusi Toko & Non-Toko (Rapat/Kegiatan)</h2>
+          <p class="text-sm text-slate-500 mb-5">Tambahkan data toko atau keperluan lain (seperti <strong>Rapat, Kegiatan, Konsumsi, dll</strong>) lalu ceklis akun sekolah tujuan. Data akan otomatis muncul di menu <strong>Data Toko</strong> setiap sekolah yang dipilih.</p>
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
             <div class="lg:col-span-6 glass rounded-2xl p-5">
-              <h3 class="font-bold text-slate-800 text-sm mb-3">Form Tambah & Teruskan Toko</h3>
+              <h3 class="font-bold text-slate-800 text-sm mb-3">Form Tambah & Teruskan Toko / Non-Toko</h3>
               <form id="form-admin-toko" class="space-y-3 text-sm">
-                <input name="namaToko" required placeholder="Nama Toko (mis: TB. Maharani Jaya)" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white" />
-                <input name="slogan" placeholder="Bidang / Slogan (mis: Menjual ATK & Percetakan)" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white" />
-                <input name="alamat" required placeholder="Alamat Toko" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white" />
-                <input name="pemilik" placeholder="Nama Pemilik / Kasir (untuk tanda tangan)" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white" />
-                <div>
-                  <label class="text-xs font-semibold text-slate-600 block mb-1">Logo Toko (Opsional — dari Desktop/HP)</label>
-                  <input id="input-admin-toko-logo-file" type="file" accept="image/*" class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-teal-50 file:text-teal-700 file:font-semibold hover:file:bg-teal-100" />
-                </div>
-                <div class="pt-2 border-t border-slate-200">
+                <select name="kategori" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold">
+                  <option value="Toko / Penyedia">Kategori: Toko / Penyedia</option>
+                  <option value="Rapat / Kegiatan">Kategori: Rapat / Kegiatan / Non-Toko</option>
+                  <option value="Lainnya">Kategori: Lainnya</option>
+                </select>
+                <input name="namaToko" required placeholder="Nama Toko / Kegiatan (mis: TB. Maharani atau Rapat Guru)" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white" />
+                <input name="slogan" placeholder="Bidang / Keterangan (mis: Menjual ATK atau Konsumsi Rapat)" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white" />
+                <input name="alamat" placeholder="Alamat Toko / Lokasi (opsional untuk non-toko)" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white" />
+                <input name="pemilik" placeholder="Nama Pemilik / Penanggung Jawab (untuk tanda tangan)" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white" />
                   <div class="flex items-center justify-between mb-2">
                     <label class="text-xs font-bold text-slate-700">Pilih Akun Sekolah Tujuan:</label>
                     <label class="text-xs font-semibold text-teal-700 flex items-center gap-1.5 cursor-pointer">
@@ -1606,7 +1641,7 @@ const firebaseConfig = {
                         ? `<img src="${escapeHtml(t.logoToko)}" class="w-9 h-9 rounded-lg object-contain border border-slate-200 bg-white shrink-0" />`
                         : `<div class="w-9 h-9 rounded-lg bg-red-600 text-white text-xs font-bold flex items-center justify-center shrink-0">${escapeHtml((t.namaToko || 'TK').slice(0, 2).toUpperCase())}</div>`}
                       <div class="min-w-0">
-                        <p class="font-bold text-xs text-slate-800 truncate">${escapeHtml(t.namaToko)}</p>
+                        <p class="font-bold text-xs text-slate-800 truncate">${escapeHtml(t.namaToko)} <span class="text-[10px] font-normal text-teal-700">(${escapeHtml(t.kategori || 'Toko / Penyedia')})</span></p>
                         <p class="text-[10px] text-slate-500 truncate">${escapeHtml(t.alamat || '-')} ${t.pemilik ? `&bull; ${escapeHtml(t.pemilik)}` : ''}</p>
                       </div>
                     </div>
@@ -1708,8 +1743,8 @@ const firebaseConfig = {
             <div class="flex flex-wrap items-center gap-2">
               ${state.previewDoc.type === 'nota' ? `
                 <select id="select-preview-toko" class="px-3 py-2 rounded-xl border border-teal-300 bg-teal-50 text-teal-900 text-xs sm:text-sm font-semibold">
-                  <option value="">-- Pilih Data Toko --</option>
-                  ${state.tokoList.map(t => `<option value="${t.id}" ${state.previewDoc.data.tokoId === t.id ? 'selected' : ''}>${escapeHtml(t.namaToko)}</option>`).join('')}
+                  <option value="">-- Pilih Data Toko / Kegiatan --</option>
+                  ${state.tokoList.map(t => `<option value="${t.id}" ${state.previewDoc.data.tokoId === t.id ? 'selected' : ''}>${escapeHtml(t.namaToko)}${t.kategori && t.kategori !== 'Toko / Penyedia' ? ' [' + escapeHtml(t.kategori) + ']' : ''}</option>`).join('')}
                 </select>
                 <select id="select-preview-template" class="px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm font-medium">
                   <option value="tpl-klasik" ${state.previewDoc.data.desainTemplate === 'tpl-klasik' ? 'selected' : ''}>Desain: Klasik SPJ Resmi</option>
@@ -1963,41 +1998,46 @@ const firebaseConfig = {
       if (state.activeMenu === 'toko') {
         const editToko = state.editingTokoId ? state.tokoList.find(t => t.id === state.editingTokoId) : null;
         return `
-          <h2 class="text-2xl font-extrabold text-slate-900 mb-1">Data Toko / Penyedia</h2>
-          <p class="text-sm text-slate-500 mb-5">Tambahkan daftar toko agar saat mencetak nota tinggal pilih dan otomatis terisi.</p>
+          <h2 class="text-2xl font-extrabold text-slate-900 mb-1">Data Toko / Penyedia & Non-Toko (Rapat/Kegiatan)</h2>
+          <p class="text-sm text-slate-500 mb-5">Tambahkan daftar toko atau keperluan non-toko (seperti <strong>Rapat, Kegiatan, dll</strong>) agar saat mencetak nota tinggal pilih dan otomatis terisi.</p>
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
             <div class="lg:col-span-5 glass rounded-2xl p-5 h-fit">
               <div class="flex items-center justify-between mb-3">
-                <h3 class="font-bold text-slate-800 text-sm">${editToko ? 'Edit Data Toko' : 'Tambah Toko Baru'}</h3>
+                <h3 class="font-bold text-slate-800 text-sm">${editToko ? 'Edit Data Toko / Kegiatan' : 'Tambah Toko / Kegiatan Baru'}</h3>
                 ${editToko ? `<button type="button" id="btn-cancel-edit-toko" class="text-xs font-semibold text-rose-600 hover:underline">Batal Edit</button>` : ''}
               </div>
               <form id="form-toko" class="space-y-3 text-sm">
-                <input name="namaToko" required value="${escapeHtml(editToko?.namaToko || '')}" placeholder="Nama Toko (mis: TB. Maharani Jaya)" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white" />
-                <input name="slogan" value="${escapeHtml(editToko?.slogan || '')}" placeholder="Bidang / Slogan (mis: Menjual ATK & Percetakan)" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white" />
-                <input name="alamat" required value="${escapeHtml(editToko?.alamat || '')}" placeholder="Alamat Toko" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white" />
-                <input name="pemilik" value="${escapeHtml(editToko?.pemilik || '')}" placeholder="Nama Pemilik / Kasir (untuk tanda tangan)" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white" />
+                <select name="kategori" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold">
+                  <option value="Toko / Penyedia" ${(editToko?.kategori || 'Toko / Penyedia') === 'Toko / Penyedia' ? 'selected' : ''}>Kategori: Toko / Penyedia</option>
+                  <option value="Rapat / Kegiatan" ${editToko?.kategori === 'Rapat / Kegiatan' ? 'selected' : ''}>Kategori: Rapat / Kegiatan / Non-Toko</option>
+                  <option value="Lainnya" ${editToko?.kategori === 'Lainnya' ? 'selected' : ''}>Kategori: Lainnya</option>
+                </select>
+                <input name="namaToko" required value="${escapeHtml(editToko?.namaToko || '')}" placeholder="Nama Toko / Kegiatan (mis: TB. Maharani atau Rapat Guru)" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white" />
+                <input name="slogan" value="${escapeHtml(editToko?.slogan || '')}" placeholder="Bidang / Keterangan (mis: Menjual ATK atau Konsumsi Rapat)" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white" />
+                <input name="alamat" value="${escapeHtml(editToko?.alamat || '')}" placeholder="Alamat Toko / Lokasi (opsional)" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white" />
+                <input name="pemilik" value="${escapeHtml(editToko?.pemilik || '')}" placeholder="Nama Pemilik / Penanggung Jawab (untuk tanda tangan)" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white" />
                 <div>
-                  <label class="text-xs font-semibold text-slate-600 block mb-1">Logo Toko (Opsional — dari Desktop/HP)</label>
+                  <label class="text-xs font-semibold text-slate-600 block mb-1">Logo Toko / Kegiatan (Opsional — dari Desktop/HP)</label>
                   ${editToko?.logoToko ? `<img src="${escapeHtml(editToko.logoToko)}" class="w-10 h-10 rounded-lg object-contain border border-slate-200 bg-white mb-2" />` : ''}
                   <input id="input-toko-logo-file" type="file" accept="image/*" class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-teal-50 file:text-teal-700 file:font-semibold hover:file:bg-teal-100" />
                 </div>
-                <button type="submit" class="w-full py-2.5 rounded-xl bg-teal-700 text-white font-bold shadow-md">${editToko ? 'Simpan Perubahan Toko' : '+ Simpan Toko'}</button>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-teal-700 text-white font-bold shadow-md">${editToko ? 'Simpan Perubahan' : '+ Simpan Toko / Kegiatan'}</button>
               </form>
             </div>
             <div class="lg:col-span-7 glass rounded-2xl p-5 overflow-x-auto">
-              <h3 class="font-bold text-slate-800 text-sm mb-3">Daftar Toko Tersimpan (${state.tokoList.length})</h3>
+              <h3 class="font-bold text-slate-800 text-sm mb-3">Daftar Toko & Kegiatan Tersimpan (${state.tokoList.length})</h3>
               <table class="w-full text-sm">
                 <thead class="border-b border-slate-200 text-xs text-slate-500 uppercase">
                   <tr>
                     <th class="p-2.5 text-left">Logo</th>
-                    <th class="p-2.5 text-left">Nama Toko</th>
+                    <th class="p-2.5 text-left">Nama / Kategori</th>
                     <th class="p-2.5 text-left">Alamat</th>
-                    <th class="p-2.5 text-left">Pemilik</th>
+                    <th class="p-2.5 text-left">Pemilik / PJ</th>
                     <th class="p-2.5 text-right">Aksi</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
-                  ${state.tokoList.length === 0 ? `<tr><td colspan="5" class="p-5 text-center text-slate-400 text-xs">Belum ada data toko tersimpan.</td></tr>` :
+                  ${state.tokoList.length === 0 ? `<tr><td colspan="5" class="p-5 text-center text-slate-400 text-xs">Belum ada data toko / kegiatan tersimpan.</td></tr>` :
                     state.tokoList.map(t => `
                       <tr>
                         <td class="p-2.5">
@@ -2005,8 +2045,8 @@ const firebaseConfig = {
                             ? `<img src="${escapeHtml(t.logoToko)}" class="w-9 h-9 rounded-lg object-contain border border-slate-200 bg-white" />`
                             : `<div class="w-9 h-9 rounded-lg bg-red-600 text-white text-xs font-bold flex items-center justify-center">${escapeHtml((t.namaToko || 'TK').slice(0, 2).toUpperCase())}</div>`}
                         </td>
-                        <td class="p-2.5 font-semibold">${escapeHtml(t.namaToko)}</td>
-                        <td class="p-2.5 text-xs text-slate-600">${escapeHtml(t.alamat)}</td>
+                        <td class="p-2.5 font-semibold">${escapeHtml(t.namaToko)}<br/><span class="text-[10px] font-medium text-teal-700">${escapeHtml(t.kategori || 'Toko / Penyedia')}</span></td>
+                        <td class="p-2.5 text-xs text-slate-600">${escapeHtml(t.alamat || '-')}</td>
                         <td class="p-2.5 text-xs text-slate-600">${escapeHtml(t.pemilik || '-')}</td>
                         <td class="p-2.5 text-right whitespace-nowrap space-x-1">
                           <button data-edit-toko="${t.id}" class="px-2.5 py-1 rounded-lg bg-amber-500 text-white text-xs font-semibold">Edit</button>
@@ -2298,9 +2338,10 @@ const firebaseConfig = {
           try { logoToko = await fileToDataUrl(logoFile); } catch (_) {}
         }
         const payload = {
+          kategori: (fd.get('kategori') || 'Toko / Penyedia').trim(),
           namaToko: fd.get('namaToko').trim(),
           slogan: (fd.get('slogan') || '').trim(),
-          alamat: fd.get('alamat').trim(),
+          alamat: (fd.get('alamat') || '').trim(),
           pemilik: (fd.get('pemilik') || '').trim(),
           logoToko
         };
@@ -2367,6 +2408,7 @@ const firebaseConfig = {
             const targetIds = Array.from(document.querySelectorAll('.chk-redist-school:checked')).map(c => c.value);
             if (targetIds.length === 0) return toast('Pilih minimal 1 sekolah tujuan!', 'error');
             const payload = {
+              kategori: t.kategori || 'Toko / Penyedia',
               namaToko: t.namaToko,
               slogan: t.slogan || '',
               alamat: t.alamat || '',
@@ -2429,12 +2471,12 @@ const firebaseConfig = {
         if (totalCreated > 0) {
           showSuccessPopup('Upload Selesai!', `Berhasil membuat ${totalCreated} dokumen otomatis dari ${files.length - errors.length} file BKU.`);
           if (errors.length > 0) {
-            toast(`Sebagian file gagal: ${errors[0]}`, 'error');
+            toast(`Catatan: ${errors.length} file dilewati/gagal. (${errors.join(' | ')})`, 'error');
           }
           state.activeMenu = 'riwayat';
           render();
         } else if (errors.length > 0) {
-          toast(errors[0], 'error');
+          toast(`Semua file gagal (${errors.length}): ${errors.join(' | ')}`, 'error');
         }
       };
 
@@ -2714,32 +2756,58 @@ const firebaseConfig = {
         const toProcess = files.slice(0, remaining);
         toast(`Mengompres & menambahkan ${toProcess.length} foto lampiran...`, 'info');
         try {
-          for (const file of toProcess) {
-            const compressed = await compressImageToDataUrl(file, 1200, 0.78);
-            existing.push(compressed);
-          }
-          state.previewDoc.data.lampiranGambar = existing;
+          const compressed = await Promise.all(toProcess.map(f => compressImageToDataUrl(f, 1200, 0.78)));
+          state.previewDoc.data.lampiranGambar = [...existing, ...compressed];
           await persistPreviewDoc(state.previewDoc);
-          showSuccessPopup('Lampiran Ditambahkan!', `Total ${existing.length}/4 foto tersimpan (ukuran otomatis dikompres).`);
+          toast(`${compressed.length} foto lampiran ditambahkan (${state.previewDoc.data.lampiranGambar.length}/4).`, 'success');
           render();
         } catch (err) {
           toast('Gagal memproses foto lampiran: ' + err.message, 'error');
-        } finally {
-          e.target.value = '';
         }
+        e.target.value = '';
       };
 
       const btnClearLampiran = document.getElementById('btn-clear-lampiran');
       if (btnClearLampiran) btnClearLampiran.onclick = async () => {
         if (state.previewDoc?.type !== 'nota') return;
         state.previewDoc.data.lampiranGambar = [];
-        try {
-          await persistPreviewDoc(state.previewDoc);
-          toast('Semua lampiran gambar dihapus.', 'success');
-          render();
-        } catch (err) {
-          toast('Gagal menghapus lampiran: ' + err.message, 'error');
+        try { await persistPreviewDoc(state.previewDoc); } catch (_) {}
+        toast('Semua foto lampiran dihapus.', 'success');
+        render();
+      };
+
+      // Form Tambah / Edit Data Toko & Non-Toko (User)
+      const btnCancelEditToko = document.getElementById('btn-cancel-edit-toko');
+      if (btnCancelEditToko) btnCancelEditToko.onclick = () => {
+        state.editingTokoId = null;
+        render();
+      };
+      const formToko = document.getElementById('form-toko');
+      if (formToko) formToko.onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const logoFile = document.getElementById('input-toko-logo-file')?.files?.[0];
+        let logoToko = state.editingTokoId
+          ? (state.tokoList.find(x => x.id === state.editingTokoId)?.logoToko || '')
+          : '';
+        if (logoFile) {
+          try { logoToko = await fileToDataUrl(logoFile); } catch (_) {}
         }
+        const payload = {
+          kategori: (fd.get('kategori') || 'Toko / Penyedia').trim(),
+          namaToko: fd.get('namaToko').trim(),
+          slogan: (fd.get('slogan') || '').trim(),
+          alamat: (fd.get('alamat') || '').trim(),
+          pemilik: (fd.get('pemilik') || '').trim(),
+          logoToko
+        };
+        if (state.editingTokoId) {
+          await updateToko(state.editingTokoId, payload);
+          state.editingTokoId = null;
+        } else {
+          await saveToko(payload);
+        }
+        render();
       };
 
       document.querySelectorAll('[data-edit-toko]').forEach(btn => {
