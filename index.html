@@ -2438,6 +2438,35 @@ const firebaseConfig = {
         state.riwayatFilterBulan = selRiwayatFilter.value;
         render();
       };
+      const btnPrintBulan = document.getElementById('btn-print-bulan');
+      if (btnPrintBulan) btnPrintBulan.onclick = () => {
+        const filterYm = state.riwayatFilterBulan;
+        const guruDocs = filterYm === 'ALL'
+          ? state.kuitansiGuru
+          : state.kuitansiGuru.filter(d => String(d.tanggal || '').startsWith(filterYm));
+        const notaDocs = filterYm === 'ALL'
+          ? state.notaToko
+          : state.notaToko.filter(d => String(d.tanggal || '').startsWith(filterYm));
+        const docs = [
+          ...guruDocs.map(data => ({ type: 'guru', data })),
+          ...notaDocs.map(data => ({ type: 'nota', data }))
+        ];
+        if (docs.length === 0) return toast('Tidak ada dokumen untuk dicetak pada filter ini.', 'info');
+        state.bulkPrintDocs = docs;
+        state.previewDoc = null;
+        render();
+      };
+      const btnPrintAll = document.getElementById('btn-print-all');
+      if (btnPrintAll) btnPrintAll.onclick = () => {
+        const docs = [
+          ...state.kuitansiGuru.map(data => ({ type: 'guru', data })),
+          ...state.notaToko.map(data => ({ type: 'nota', data }))
+        ];
+        if (docs.length === 0) return toast('Belum ada dokumen untuk dicetak.', 'info');
+        state.bulkPrintDocs = docs;
+        state.previewDoc = null;
+        render();
+      };
       document.querySelectorAll('[data-view-guru]').forEach(btn => {
         btn.onclick = () => {
           const doc = state.kuitansiGuru.find(x => x.id === btn.dataset.viewGuru);
