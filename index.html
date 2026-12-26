@@ -362,6 +362,7 @@ const firebaseConfig = {
       session: null, // { role: 'admin' | 'user', schoolId?, school? }
       authTab: 'login-user', // 'login-user' | 'login-admin' | 'register'
       activeMenu: 'dashboard',
+      menuHistory: [],
       theme: localStorage.getItem('sibosp_theme') || 'light', // 'light' | 'dark'
       uiAccent: localStorage.getItem('sibosp_ui_accent') || 'accent-teal', // 'accent-teal' | 'accent-navy' | 'accent-indigo'
       uiDesign: localStorage.getItem('sibosp_ui_design') || 'ui-design-glass', // 'ui-design-glass' | 'ui-design-minimal' | 'ui-design-classic'
@@ -1979,6 +1980,9 @@ const firebaseConfig = {
 
       const navItems = getNavItems();
       const roleLabel = state.session.role === 'admin' ? 'Super Admin' : 'Operator Sekolah';
+      const schoolSubtitle = state.session.role === 'user' && state.session.school?.namaSekolah
+        ? `<p class="text-[11px] font-bold text-teal-700 truncate mt-0.5 leading-tight" title="${escapeHtml(state.session.school.namaSekolah)}">${escapeHtml(state.session.school.namaSekolah)}</p>`
+        : `<p class="text-[11px] text-slate-500">${roleLabel}</p>`;
       const sidebarLogoHtml = state.appConfig.logoUrl
         ? `<img src="${escapeHtml(state.appConfig.logoUrl)}" alt="Logo" class="w-9 h-9 rounded-xl object-contain bg-white border border-slate-200 shrink-0" onerror="this.outerHTML='<div class=&quot;w-9 h-9 rounded-xl bg-teal-700 text-white flex items-center justify-center font-extrabold shrink-0&quot;>B</div>'" />`
         : `<div class="w-9 h-9 rounded-xl bg-teal-700 text-white flex items-center justify-center font-extrabold shrink-0">B</div>`;
@@ -1988,8 +1992,9 @@ const firebaseConfig = {
             <div class="flex items-center gap-2.5 px-2 mb-5">
               ${sidebarLogoHtml}
               <div class="min-w-0">
-                <p class="font-extrabold text-sm text-slate-900 truncate">${escapeHtml(state.appConfig.title)}</p>
-                <p class="text-[11px] text-slate-500">${roleLabel}</p>
+                <p class="font-extrabold text-sm text-slate-900 truncate leading-tight">${escapeHtml(state.appConfig.title)}</p>
+                ${schoolSubtitle}
+                ${state.session.role === 'user' && state.session.school?.namaSekolah ? `<p class="text-[10px] text-slate-400 font-medium">${roleLabel}</p>` : ''}
               </div>
             </div>
             ${IS_PREVIEW ? `<div class="mb-4 px-2 py-1 rounded-lg bg-amber-100 text-amber-800 text-[10px] font-bold text-center">MODE PREVIEW</div>` : ''}
@@ -2026,6 +2031,9 @@ const firebaseConfig = {
         <main class="main-content min-h-screen pb-10">
           ${state.session.role === 'admin' ? renderAdminContent() : renderUserContent()}
         </main>
+        <button id="btn-floating-back" title="Kembali satu langkah" class="no-print fixed bottom-8 right-5 z-50 px-4 py-2.5 rounded-full bg-slate-900/90 hover:bg-teal-700 text-white text-xs font-bold shadow-xl backdrop-blur flex items-center gap-1.5 transition hover:scale-105 active:scale-95 border border-white/20">
+          <i data-lucide="arrow-left" class="w-4 h-4"></i> Kembali
+        </button>
         <div class="app-credit-footer with-sidebar no-print">${escapeHtml(state.appConfig.creatorCredit || 'CREATIVE BY ASEP SAHIDIN')}</div>
         </nav>
       `;
@@ -2059,6 +2067,11 @@ const firebaseConfig = {
       // Navigation & Logout
       document.querySelectorAll('[data-nav]').forEach(btn => {
         btn.onclick = () => {
+          if (state.activeMenu !== btn.dataset.nav) {
+            state.menuHistory = state.menuHistory || [];
+            state.menuHistory.push(state.activeMenu);
+            if (state.menuHistory.length > 20) state.menuHistory.shift();
+          }
           state.activeMenu = btn.dataset.nav;
           saveSessionState();
           state.previewDoc = null;
@@ -2066,6 +2079,32 @@ const firebaseConfig = {
           render();
         };
       });
+      const btnFloatingBack = document.getElementById('btn-floating-back');
+      if (btnFloatingBack) btnFloatingBack.onclick = () => {
+        if (state.bulkPrintDocs) {
+          state.bulkPrintDocs = null;
+          render();
+          return;
+        }
+        if (state.previewDoc) {
+          state.previewDoc = null;
+          render();
+          return;
+        }
+        if (state.menuHistory && state.menuHistory.length > 0) {
+          state.activeMenu = state.menuHistory.pop();
+          saveSessionState();
+          render();
+          return;
+        }
+        if (state.activeMenu !== 'dashboard') {
+          state.activeMenu = 'dashboard';
+          saveSessionState();
+          render();
+        } else {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      };
       const btnLogout = document.getElementById('btn-logout');
       if (btnLogout) btnLogout.onclick = showLogoutConfirm;
       const btnLogoutMob = document.getElementById('btn-logout-mob');
