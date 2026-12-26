@@ -386,6 +386,7 @@ const firebaseConfig = {
       bkuFilterBulan: 'AGUSTUS',
       bkuFilterTahun: '2026',
       riwayatFilterBulan: 'ALL',
+      riwayatFilterKategori: 'ALL',
       riwayatSortBy: 'tanggal_asc',
       selectedGuruIds: [],
       selectedNotaIds: [],
@@ -1769,8 +1770,13 @@ const firebaseConfig = {
           state.riwayatFilterBulan = 'ALL';
         }
         const filterYm = state.riwayatFilterBulan;
-        let filteredGuru = filterYm === 'ALL' ? [...state.kuitansiGuru] : state.kuitansiGuru.filter(d => String(d.tanggal || '').startsWith(filterYm));
-        let filteredNota = filterYm === 'ALL' ? [...state.notaToko] : state.notaToko.filter(d => String(d.tanggal || '').startsWith(filterYm));
+        const filterKat = state.riwayatFilterKategori || 'ALL';
+        let filteredGuru = (filterKat === 'ALL' || filterKat === 'guru')
+          ? (filterYm === 'ALL' ? [...state.kuitansiGuru] : state.kuitansiGuru.filter(d => String(d.tanggal || '').startsWith(filterYm)))
+          : [];
+        let filteredNota = (filterKat === 'ALL' || filterKat === 'nota')
+          ? (filterYm === 'ALL' ? [...state.notaToko] : state.notaToko.filter(d => String(d.tanggal || '').startsWith(filterYm)))
+          : [];
 
         const extractBpuNum = (str) => {
           const m = String(str || '').match(/\d+/);
@@ -1793,23 +1799,23 @@ const firebaseConfig = {
             }
             if (key === 'total_desc') return Number(b.totalNominal || 0) - Number(a.totalNominal || 0);
             if (key === 'total_asc') return Number(a.totalNominal || 0) - Number(b.totalNominal || 0);
+            if (key === 'text_asc') {
+              const tA = type === 'guru' ? a.uraian : a.namaToko;
+              const tB = type === 'guru' ? b.uraian : b.namaToko;
+              return String(tA || '').localeCompare(String(tB || ''));
+            }
+            if (key === 'text_desc') {
+              const tA = type === 'guru' ? a.uraian : a.namaToko;
+              const tB = type === 'guru' ? b.uraian : b.namaToko;
+              return String(tB || '').localeCompare(String(tA || ''));
+            }
             return 0;
           });
         };
         filteredGuru = sortDocs(filteredGuru, 'guru');
         filteredNota = sortDocs(filteredNota, 'nota');
-
-        state.selectedGuruIds = state.selectedGuruIds || [];
-        state.selectedNotaIds = state.selectedNotaIds || [];
-        const selectedGuruCount = filteredGuru.filter(d => state.selectedGuruIds.includes(d.id)).length;
-        const selectedNotaCount = filteredNota.filter(d => state.selectedNotaIds.includes(d.id)).length;
-        const totalSelectedCount = selectedGuruCount + selectedNotaCount;
-
-        const formatYmLabel = (ym) => {
-          const [y, m] = String(ym).split('-');
-          const nama = BULAN_MAP[m];
-          return nama ? `${nama.charAt(0) + nama.slice(1).toLowerCase()} ${y}` : ym;
-        };
+        const totalSelectedCount = (state.selectedGuruIds || []).length + (state.selectedNotaIds || []).length;
+        const sortIcon = (asc, desc) => state.riwayatSortBy === asc ? ' <span class="text-teal-700">▲</span>' : state.riwayatSortBy === desc ? ' <span class="text-teal-700">▼</span>' : ' <span class="text-slate-300">↕</span>';
 
         return `
           <div class="mb-6 flex flex-wrap items-center justify-between gap-2">
@@ -1818,17 +1824,9 @@ const firebaseConfig = {
               <p class="text-sm text-slate-500">Database terpisah milik <strong>${escapeHtml(sch.namaSekolah)}</strong>.</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              <select id="riwayat-sort-by" class="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-semibold">
-                <option value="tanggal_asc" ${state.riwayatSortBy === 'tanggal_asc' ? 'selected' : ''}>Urut: Tanggal BKU (Terlama)</option>
-                <option value="tanggal_desc" ${state.riwayatSortBy === 'tanggal_desc' ? 'selected' : ''}>Urut: Tanggal BKU (Terbaru)</option>
-                <option value="bpu_asc" ${state.riwayatSortBy === 'bpu_asc' ? 'selected' : ''}>Urut: Nomor BPU (Kecil → Besar)</option>
-                <option value="bpu_desc" ${state.riwayatSortBy === 'bpu_desc' ? 'selected' : ''}>Urut: Nomor BPU (Besar → Kecil)</option>
-                <option value="total_desc" ${state.riwayatSortBy === 'total_desc' ? 'selected' : ''}>Urut: Total (Tertinggi)</option>
-                <option value="total_asc" ${state.riwayatSortBy === 'total_asc' ? 'selected' : ''}>Urut: Total (Terendah)</option>
-              </select>
               <select id="riwayat-filter-bulan" class="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-semibold">
                 <option value="ALL" ${filterYm === 'ALL' ? 'selected' : ''}>Semua Bulan</option>
-                ${allMonths.map(ym => `<option value="${ym}" ${filterYm === ym ? 'selected' : ''}>${escapeHtml(formatYmLabel(ym))}</option>`).join('')}
+                ${allMonths.map(ym => `<option value="${ym}" ${filterYm === ym ? 'selected' : ''}>${escapeHtml(formatBulanTahun(ym))}</option>`).join('')}
               </select>
               <button id="btn-print-bulan" class="px-3.5 py-2 rounded-xl bg-slate-800 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5">
                 <i data-lucide="printer" class="w-4 h-4"></i> Cetak ${filterYm === 'ALL' ? 'Terfilter' : 'Bulan Ini'}
@@ -1850,28 +1848,24 @@ const firebaseConfig = {
             </div>
           </div>
 
-          <div class="glass rounded-2xl p-5 mb-5 overflow-x-auto">
+          <div class="glass rounded-2xl p-5 mb-5 overflow-x-auto ${filterKat === 'nota' ? 'hidden' : ''}">
             <h3 class="font-bold text-slate-800 text-sm mb-3">Kuitansi Guru & Tendik (Gabungan 1 Lembar)</h3>
             <table class="w-full text-sm">
               <thead class="border-b border-slate-200 text-xs text-slate-500 uppercase">
                 <tr>
-                  <th class="p-2.5 w-10 text-center">
-                    <input type="checkbox" id="chk-all-guru" class="rounded border-slate-300 text-teal-700" ${filteredGuru.length > 0 && selectedGuruCount === filteredGuru.length ? 'checked' : ''} />
-                  </th>
-                  <th class="p-2.5 text-left">Nomor BPU</th>
-                  <th class="p-2.5 text-left">Tanggal</th>
-                  <th class="p-2.5 text-left">Uraian</th>
-                  <th class="p-2.5 text-right">Total</th>
+                  <th class="p-2.5 w-10 text-center">NO</th>
+                  <th data-sort-col="bpu" class="p-2.5 text-left cursor-pointer hover:text-teal-700 select-none whitespace-nowrap">Nomor BPU${sortIcon('bpu_asc', 'bpu_desc')}</th>
+                  <th data-sort-col="tanggal" class="p-2.5 text-left cursor-pointer hover:text-teal-700 select-none whitespace-nowrap">Tanggal${sortIcon('tanggal_asc', 'tanggal_desc')}</th>
+                  <th data-sort-col="text" class="p-2.5 text-left cursor-pointer hover:text-teal-700 select-none whitespace-nowrap">Uraian${sortIcon('text_asc', 'text_desc')}</th>
+                  <th data-sort-col="total" class="p-2.5 text-right cursor-pointer hover:text-teal-700 select-none whitespace-nowrap">Total${sortIcon('total_asc', 'total_desc')}</th>
                   <th class="p-2.5 text-right">Aksi</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100">
                 ${filteredGuru.length === 0 ? `<tr><td colspan="6" class="p-5 text-center text-slate-400 text-xs">Belum ada kuitansi Guru & Tendik.</td></tr>` :
-                  filteredGuru.map(d => `
-                    <tr class="${state.selectedGuruIds.includes(d.id) ? 'bg-teal-50/60' : ''}">
-                      <td class="p-2.5 text-center">
-                        <input type="checkbox" data-chk-guru="${d.id}" class="rounded border-slate-300 text-teal-700" ${state.selectedGuruIds.includes(d.id) ? 'checked' : ''} />
-                      </td>
+                  filteredGuru.map((d, idx) => `
+                    <tr>
+                      <td class="p-2.5 text-center font-semibold text-slate-500">${idx + 1}</td>
                       <td class="p-2.5 font-semibold whitespace-nowrap">${escapeHtml(d.nomorBpu)}</td>
                       <td class="p-2.5 text-slate-600 whitespace-nowrap">${escapeHtml(formatTglIndo(d.tanggal))}</td>
                       <td class="p-2.5 text-slate-700 max-w-xs truncate">${escapeHtml(d.uraian)}</td>
@@ -1891,23 +1885,19 @@ const firebaseConfig = {
             <table class="w-full text-sm">
               <thead class="border-b border-slate-200 text-xs text-slate-500 uppercase">
                 <tr>
-                  <th class="p-2.5 w-10 text-center">
-                    <input type="checkbox" id="chk-all-nota" class="rounded border-slate-300 text-teal-700" ${filteredNota.length > 0 && selectedNotaCount === filteredNota.length ? 'checked' : ''} />
-                  </th>
-                  <th class="p-2.5 text-left">Nomor BPU / Nota</th>
-                  <th class="p-2.5 text-left">Tanggal</th>
-                  <th class="p-2.5 text-left">Toko / Penyedia</th>
-                  <th class="p-2.5 text-right">Total</th>
+                  <th class="p-2.5 w-10 text-center">NO</th>
+                  <th data-sort-col="bpu" class="p-2.5 text-left cursor-pointer hover:text-teal-700 select-none whitespace-nowrap">Nomor BPU / Nota${sortIcon('bpu_asc', 'bpu_desc')}</th>
+                  <th data-sort-col="tanggal" class="p-2.5 text-left cursor-pointer hover:text-teal-700 select-none whitespace-nowrap">Tanggal${sortIcon('tanggal_asc', 'tanggal_desc')}</th>
+                  <th data-sort-col="text" class="p-2.5 text-left cursor-pointer hover:text-teal-700 select-none whitespace-nowrap">Toko / Penyedia${sortIcon('text_asc', 'text_desc')}</th>
+                  <th data-sort-col="total" class="p-2.5 text-right cursor-pointer hover:text-teal-700 select-none whitespace-nowrap">Total${sortIcon('total_asc', 'total_desc')}</th>
                   <th class="p-2.5 text-right">Aksi</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100">
                 ${filteredNota.length === 0 ? `<tr><td colspan="6" class="p-5 text-center text-slate-400 text-xs">Belum ada nota / kuitansi toko.</td></tr>` :
-                  filteredNota.map(d => `
-                    <tr class="${state.selectedNotaIds.includes(d.id) ? 'bg-teal-50/60' : ''}">
-                      <td class="p-2.5 text-center">
-                        <input type="checkbox" data-chk-nota="${d.id}" class="rounded border-slate-300 text-teal-700" ${state.selectedNotaIds.includes(d.id) ? 'checked' : ''} />
-                      </td>
+                  filteredNota.map((d, idx) => `
+                    <tr>
+                      <td class="p-2.5 text-center font-semibold text-slate-500">${idx + 1}</td>
                       <td class="p-2.5 font-semibold whitespace-nowrap">${escapeHtml(d.nomorNota)}</td>
                       <td class="p-2.5 text-slate-600 whitespace-nowrap">${escapeHtml(formatTglIndo(d.tanggal))}</td>
                       <td class="p-2.5 text-slate-700">${escapeHtml(d.namaToko)}</td>
@@ -2403,11 +2393,15 @@ const firebaseConfig = {
       };
 
       // Riwayat Actions
-      const selRiwayatSort = document.getElementById('riwayat-sort-by');
-      if (selRiwayatSort) selRiwayatSort.onchange = () => {
-        state.riwayatSortBy = selRiwayatSort.value;
-        render();
-      };
+      document.querySelectorAll('[data-sort-col]').forEach(th => {
+        th.onclick = () => {
+          const col = th.dataset.sortCol;
+          const ascKey = col + '_asc';
+          const descKey = col + '_desc';
+          state.riwayatSortBy = state.riwayatSortBy === ascKey ? descKey : ascKey;
+          render();
+        };
+      });
       const selRiwayatFilter = document.getElementById('riwayat-filter-bulan');
       if (selRiwayatFilter) selRiwayatFilter.onchange = () => {
         state.riwayatFilterBulan = selRiwayatFilter.value;
