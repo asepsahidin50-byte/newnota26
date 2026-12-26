@@ -386,6 +386,9 @@ const firebaseConfig = {
       bkuFilterBulan: 'AGUSTUS',
       bkuFilterTahun: '2026',
       riwayatFilterBulan: 'ALL',
+      riwayatSortBy: 'tanggal_asc',
+      selectedGuruIds: [],
+      selectedNotaIds: [],
       notaBg: '#ffffff',
       kuitansiTokoBg: '#f8fafc',
       // Penyimpanan terpisah per sekolah saat IS_PREVIEW = true
@@ -1393,7 +1396,7 @@ const firebaseConfig = {
         : '';
       return `
         <div class="min-h-screen flex items-center justify-center p-4 login-bg-wrap relative ${presetClass} ${fallbackGradient}" style="${bgStyle}">
-          ${(customBatik || presetClass) ? `<div class="absolute inset-0 ${state.theme === 'dark' ? 'bg-slate-950/65' : 'bg-white/20'} pointer-events-none"></div>` : ''}
+          ${(customBatik && state.theme === 'dark') ? `<div class="absolute inset-0 bg-slate-950/65 pointer-events-none"></div>` : ''}
           <button id="btn-toggle-theme-auth" title="Ganti Tema Gelap/Terang" class="fixed top-4 right-4 z-20 p-2.5 rounded-xl glass text-slate-700 hover:scale-105 transition">
             <i data-lucide="${state.theme === 'dark' ? 'sun' : 'moon'}" class="w-5 h-5"></i>
           </button>
@@ -1766,8 +1769,42 @@ const firebaseConfig = {
           state.riwayatFilterBulan = 'ALL';
         }
         const filterYm = state.riwayatFilterBulan;
-        const filteredGuru = filterYm === 'ALL' ? state.kuitansiGuru : state.kuitansiGuru.filter(d => String(d.tanggal || '').startsWith(filterYm));
-        const filteredNota = filterYm === 'ALL' ? state.notaToko : state.notaToko.filter(d => String(d.tanggal || '').startsWith(filterYm));
+        let filteredGuru = filterYm === 'ALL' ? [...state.kuitansiGuru] : state.kuitansiGuru.filter(d => String(d.tanggal || '').startsWith(filterYm));
+        let filteredNota = filterYm === 'ALL' ? [...state.notaToko] : state.notaToko.filter(d => String(d.tanggal || '').startsWith(filterYm));
+
+        const extractBpuNum = (str) => {
+          const m = String(str || '').match(/\d+/);
+          return m ? parseInt(m[0], 10) : 0;
+        };
+        const sortDocs = (list, type) => {
+          const key = state.riwayatSortBy || 'tanggal_asc';
+          return list.sort((a, b) => {
+            if (key === 'tanggal_asc') return String(a.tanggal || '').localeCompare(String(b.tanggal || ''));
+            if (key === 'tanggal_desc') return String(b.tanggal || '').localeCompare(String(a.tanggal || ''));
+            if (key === 'bpu_asc') {
+              const bA = type === 'guru' ? a.nomorBpu : a.nomorNota;
+              const bB = type === 'guru' ? b.nomorBpu : b.nomorNota;
+              return extractBpuNum(bA) - extractBpuNum(bB) || String(bA || '').localeCompare(String(bB || ''));
+            }
+            if (key === 'bpu_desc') {
+              const bA = type === 'guru' ? a.nomorBpu : a.nomorNota;
+              const bB = type === 'guru' ? b.nomorBpu : b.nomorNota;
+              return extractBpuNum(bB) - extractBpuNum(bA) || String(bB || '').localeCompare(String(bA || ''));
+            }
+            if (key === 'total_desc') return Number(b.totalNominal || 0) - Number(a.totalNominal || 0);
+            if (key === 'total_asc') return Number(a.totalNominal || 0) - Number(b.totalNominal || 0);
+            return 0;
+          });
+        };
+        filteredGuru = sortDocs(filteredGuru, 'guru');
+        filteredNota = sortDocs(filteredNota, 'nota');
+
+        state.selectedGuruIds = state.selectedGuruIds || [];
+        state.selectedNotaIds = state.selectedNotaIds || [];
+        const selectedGuruCount = filteredGuru.filter(d => state.selectedGuruIds.includes(d.id)).length;
+        const selectedNotaCount = filteredNota.filter(d => state.selectedNotaIds.includes(d.id)).length;
+        const totalSelectedCount = selectedGuruCount + selectedNotaCount;
+
         const formatYmLabel = (ym) => {
           const [y, m] = String(ym).split('-');
           const nama = BULAN_MAP[m];
@@ -1781,6 +1818,14 @@ const firebaseConfig = {
               <p class="text-sm text-slate-500">Database terpisah milik <strong>${escapeHtml(sch.namaSekolah)}</strong>.</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
+              <select id="riwayat-sort-by" class="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-semibold">
+                <option value="tanggal_asc" ${state.riwayatSortBy === 'tanggal_asc' ? 'selected' : ''}>Urut: Tanggal BKU (Terlama)</option>
+                <option value="tanggal_desc" ${state.riwayatSortBy === 'tanggal_desc' ? 'selected' : ''}>Urut: Tanggal BKU (Terbaru)</option>
+                <option value="bpu_asc" ${state.riwayatSortBy === 'bpu_asc' ? 'selected' : ''}>Urut: Nomor BPU (Kecil → Besar)</option>
+                <option value="bpu_desc" ${state.riwayatSortBy === 'bpu_desc' ? 'selected' : ''}>Urut: Nomor BPU (Besar → Kecil)</option>
+                <option value="total_desc" ${state.riwayatSortBy === 'total_desc' ? 'selected' : ''}>Urut: Total (Tertinggi)</option>
+                <option value="total_asc" ${state.riwayatSortBy === 'total_asc' ? 'selected' : ''}>Urut: Total (Terendah)</option>
+              </select>
               <select id="riwayat-filter-bulan" class="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-semibold">
                 <option value="ALL" ${filterYm === 'ALL' ? 'selected' : ''}>Semua Bulan</option>
                 ${allMonths.map(ym => `<option value="${ym}" ${filterYm === ym ? 'selected' : ''}>${escapeHtml(formatYmLabel(ym))}</option>`).join('')}
@@ -1791,6 +1836,14 @@ const firebaseConfig = {
               <button id="btn-print-all" class="px-3.5 py-2 rounded-xl bg-teal-700 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5">
                 <i data-lucide="printer" class="w-4 h-4"></i> Cetak Semua
               </button>
+              ${totalSelectedCount > 0 ? `
+                <button id="btn-print-selected" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5">
+                  <i data-lucide="printer" class="w-4 h-4"></i> Cetak Terpilih (${totalSelectedCount})
+                </button>
+                <button id="btn-delete-selected" class="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5">
+                  <i data-lucide="trash-2" class="w-4 h-4"></i> Hapus Terpilih (${totalSelectedCount})
+                </button>
+              ` : ''}
               <button id="btn-delete-all-docs" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5">
                 <i data-lucide="trash-2" class="w-4 h-4"></i> Hapus Semua
               </button>
@@ -1802,6 +1855,9 @@ const firebaseConfig = {
             <table class="w-full text-sm">
               <thead class="border-b border-slate-200 text-xs text-slate-500 uppercase">
                 <tr>
+                  <th class="p-2.5 w-10 text-center">
+                    <input type="checkbox" id="chk-all-guru" class="rounded border-slate-300 text-teal-700" ${filteredGuru.length > 0 && selectedGuruCount === filteredGuru.length ? 'checked' : ''} />
+                  </th>
                   <th class="p-2.5 text-left">Nomor BPU</th>
                   <th class="p-2.5 text-left">Tanggal</th>
                   <th class="p-2.5 text-left">Uraian</th>
@@ -1810,9 +1866,12 @@ const firebaseConfig = {
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100">
-                ${filteredGuru.length === 0 ? `<tr><td colspan="5" class="p-5 text-center text-slate-400 text-xs">Belum ada kuitansi Guru & Tendik.</td></tr>` :
+                ${filteredGuru.length === 0 ? `<tr><td colspan="6" class="p-5 text-center text-slate-400 text-xs">Belum ada kuitansi Guru & Tendik.</td></tr>` :
                   filteredGuru.map(d => `
-                    <tr>
+                    <tr class="${state.selectedGuruIds.includes(d.id) ? 'bg-teal-50/60' : ''}">
+                      <td class="p-2.5 text-center">
+                        <input type="checkbox" data-chk-guru="${d.id}" class="rounded border-slate-300 text-teal-700" ${state.selectedGuruIds.includes(d.id) ? 'checked' : ''} />
+                      </td>
                       <td class="p-2.5 font-semibold whitespace-nowrap">${escapeHtml(d.nomorBpu)}</td>
                       <td class="p-2.5 text-slate-600 whitespace-nowrap">${escapeHtml(formatTglIndo(d.tanggal))}</td>
                       <td class="p-2.5 text-slate-700 max-w-xs truncate">${escapeHtml(d.uraian)}</td>
@@ -1832,6 +1891,9 @@ const firebaseConfig = {
             <table class="w-full text-sm">
               <thead class="border-b border-slate-200 text-xs text-slate-500 uppercase">
                 <tr>
+                  <th class="p-2.5 w-10 text-center">
+                    <input type="checkbox" id="chk-all-nota" class="rounded border-slate-300 text-teal-700" ${filteredNota.length > 0 && selectedNotaCount === filteredNota.length ? 'checked' : ''} />
+                  </th>
                   <th class="p-2.5 text-left">Nomor BPU / Nota</th>
                   <th class="p-2.5 text-left">Tanggal</th>
                   <th class="p-2.5 text-left">Toko / Penyedia</th>
@@ -1840,9 +1902,12 @@ const firebaseConfig = {
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100">
-                ${filteredNota.length === 0 ? `<tr><td colspan="5" class="p-5 text-center text-slate-400 text-xs">Belum ada nota / kuitansi toko.</td></tr>` :
+                ${filteredNota.length === 0 ? `<tr><td colspan="6" class="p-5 text-center text-slate-400 text-xs">Belum ada nota / kuitansi toko.</td></tr>` :
                   filteredNota.map(d => `
-                    <tr>
+                    <tr class="${state.selectedNotaIds.includes(d.id) ? 'bg-teal-50/60' : ''}">
+                      <td class="p-2.5 text-center">
+                        <input type="checkbox" data-chk-nota="${d.id}" class="rounded border-slate-300 text-teal-700" ${state.selectedNotaIds.includes(d.id) ? 'checked' : ''} />
+                      </td>
                       <td class="p-2.5 font-semibold whitespace-nowrap">${escapeHtml(d.nomorNota)}</td>
                       <td class="p-2.5 text-slate-600 whitespace-nowrap">${escapeHtml(formatTglIndo(d.tanggal))}</td>
                       <td class="p-2.5 text-slate-700">${escapeHtml(d.namaToko)}</td>
@@ -2011,7 +2076,6 @@ const firebaseConfig = {
           <i data-lucide="arrow-left" class="w-4 h-4"></i> Kembali
         </button>
         <div class="app-credit-footer with-sidebar no-print">${escapeHtml(state.appConfig.creatorCredit || 'CREATIVE BY ASEP SAHIDIN')}</div>
-        </nav>
       `;
       bindEvents();
       if (window.lucide) window.lucide.createIcons();
@@ -2339,6 +2403,16 @@ const firebaseConfig = {
       };
 
       // Riwayat Actions
+      const selRiwayatSort = document.getElementById('riwayat-sort-by');
+      if (selRiwayatSort) selRiwayatSort.onchange = () => {
+        state.riwayatSortBy = selRiwayatSort.value;
+        render();
+      };
+      const selRiwayatFilter = document.getElementById('riwayat-filter-bulan');
+      if (selRiwayatFilter) selRiwayatFilter.onchange = () => {
+        state.riwayatFilterBulan = selRiwayatFilter.value;
+        render();
+      };
       document.querySelectorAll('[data-view-guru]').forEach(btn => {
         btn.onclick = () => {
           const doc = state.kuitansiGuru.find(x => x.id === btn.dataset.viewGuru);
@@ -2675,15 +2749,26 @@ const firebaseConfig = {
           render();
         } catch (err) {
           console.error('Render error:', err);
+          clearSessionState();
+          state.session = null;
+          try {
+            render();
+          } catch (err2) {
+            const appEl = document.getElementById('app');
+            if (appEl) {
+              appEl.innerHTML = `<div class="min-h-screen flex items-center justify-center p-6"><div class="bg-white p-6 rounded-2xl shadow-lg max-w-md w-full text-center"><h2 class="font-bold text-rose-600 mb-2">Terjadi Kesalahan Tampilan</h2><p class="text-xs text-slate-600 mb-4">${escapeHtml(err2.message || String(err2))}</p><button onclick="localStorage.clear();location.reload();" class="px-4 py-2 rounded-xl bg-teal-700 text-white text-xs font-bold">Muat Ulang</button></div></div>`;
+            }
+          }
         }
         clearInterval(timer);
         setProgress(100);
         setTimeout(() => {
           if (splash) {
+            splash.style.pointerEvents = 'none';
             splash.style.opacity = '0';
-            setTimeout(() => splash.remove(), 450);
+            setTimeout(() => splash.remove(), 300);
           }
-        }, 250);
+        }, 150);
       }
     })();
   </script>
